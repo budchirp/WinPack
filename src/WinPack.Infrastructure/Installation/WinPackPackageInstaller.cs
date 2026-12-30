@@ -158,7 +158,6 @@ public sealed class WinPackPackageInstaller : IPackageInstallationService
 
         var now = DateTimeOffset.UtcNow;
         var executablePath = ManagedPaths.ResolveWithin(finalDirectory, manifest.Executable);
-        var installedFiles = layout.Files.Select(file => file.RelativePath).ToList();
         var isUpdate = existingApplication is not null;
         var setupRelativePath = layout.Files
             .FirstOrDefault(file => string.Equals(file.RelativePath, PackageFormat.SetupExecutableName, StringComparison.OrdinalIgnoreCase))
@@ -201,12 +200,6 @@ public sealed class WinPackPackageInstaller : IPackageInstallationService
             IsActive = true,
         };
 
-        var installationRecord = new InstallationRecord
-        {
-            ApplicationId = manifest.Id,
-            InstalledFiles = installedFiles,
-        };
-
         var metadataSaved = false;
         var registrationSaved = false;
         var currentDirectoryPrepared = false;
@@ -236,7 +229,6 @@ public sealed class WinPackPackageInstaller : IPackageInstallationService
             await _registrationRepository.RegisterAsync(
                 application,
                 version,
-                installationRecord,
                 existingApplication is null,
                 cancellationToken).ConfigureAwait(false);
             registrationSaved = true;

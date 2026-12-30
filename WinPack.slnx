@@ -15,5 +15,6 @@
     </Project>
     <Project Path="src/WinPack.Core/WinPack.Core.csproj" />
     <Project Path="src/WinPack.Infrastructure/WinPack.Infrastructure.csproj" />
+    <Project Path="src/WinPack.Cli/WinPack.Cli.csproj" />
   </Folder>
 </Solution>

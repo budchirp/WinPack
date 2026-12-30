@@ -12,6 +12,12 @@ public static partial class CommandNameValidator
         CommandNamePattern().IsMatch(name) &&
         WindowsPathRules.IsValidSegment(name);
 
+    public static bool IsReserved(string? name) =>
+        !string.IsNullOrEmpty(name) &&
+        (string.Equals(name, "winpack", StringComparison.OrdinalIgnoreCase) ||
+         name.StartsWith("winpack-", StringComparison.OrdinalIgnoreCase) ||
+         name.StartsWith("winpack.", StringComparison.OrdinalIgnoreCase));
+
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._+-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex CommandNamePattern();
 }

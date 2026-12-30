@@ -16,6 +16,17 @@ public sealed class SandboxEnvironmentService
     public string GetHomeDirectory(string applicationId) =>
         Path.Combine(_storagePaths.GetApplicationDataDirectory(applicationId), "home");
 
+    public string GetCurrentUserDirectory()
+    {
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(userProfile))
+        {
+            userProfile = Environment.GetEnvironmentVariable("USERPROFILE") ?? string.Empty;
+        }
+
+        return userProfile;
+    }
+
     public void EnsureApplicationDirectories(string applicationId)
     {
         var dataDirectory = _storagePaths.GetApplicationDataDirectory(applicationId);
@@ -41,22 +52,29 @@ public sealed class SandboxEnvironmentService
     public IReadOnlyDictionary<string, string> Build(
         string applicationId,
         string installDirectory,
-        PackageManifest? manifest)
+        PackageManifest? manifest,
+        bool preserveUserProfile = false)
     {
         var dataDirectory = _storagePaths.GetApplicationDataDirectory(applicationId);
         var cacheDirectory = _storagePaths.GetApplicationCacheDirectory(applicationId);
         var tempDirectory = _storagePaths.GetApplicationTemporaryDirectory(applicationId);
-        var homeDirectory = GetHomeDirectory(applicationId);
-        var roamingDirectory = Path.Combine(homeDirectory, "AppData", "Roaming");
-        var localDirectory = Path.Combine(homeDirectory, "AppData", "Local");
-        var homeRoot = Path.GetPathRoot(homeDirectory) ?? string.Empty;
-        var homeDrive = homeRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var homePath = homeDirectory.StartsWith(homeRoot, StringComparison.OrdinalIgnoreCase)
-            ? homeDirectory[homeRoot.Length..]
-            : homeDirectory;
-        if (!homePath.StartsWith(Path.DirectorySeparatorChar))
+        var sandboxHomeDirectory = GetHomeDirectory(applicationId);
+        var userDirectory = preserveUserProfile ? GetCurrentUserDirectory() : sandboxHomeDirectory;
+        if (string.IsNullOrWhiteSpace(userDirectory))
         {
-            homePath = $"{Path.DirectorySeparatorChar}{homePath}";
+            userDirectory = sandboxHomeDirectory;
+        }
+
+        var roamingDirectory = Path.Combine(sandboxHomeDirectory, "AppData", "Roaming");
+        var localDirectory = Path.Combine(sandboxHomeDirectory, "AppData", "Local");
+        var userRoot = Path.GetPathRoot(userDirectory) ?? string.Empty;
+        var userDrive = userRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var userPath = userDirectory.StartsWith(userRoot, StringComparison.OrdinalIgnoreCase)
+            ? userDirectory[userRoot.Length..]
+            : userDirectory;
+        if (!userPath.StartsWith(Path.DirectorySeparatorChar))
+        {
+            userPath = $"{Path.DirectorySeparatorChar}{userPath}";
         }
 
         var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -66,10 +84,10 @@ public sealed class SandboxEnvironmentService
             ["WINPACK_APP_DIR"] = installDirectory,
             ["WINPACK_APP_DATA"] = dataDirectory,
             ["WINPACK_APP_CACHE"] = cacheDirectory,
-            ["USERPROFILE"] = homeDirectory,
-            ["HOME"] = homeDirectory,
-            ["HOMEDRIVE"] = homeDrive,
-            ["HOMEPATH"] = homePath,
+            ["USERPROFILE"] = userDirectory,
+            ["HOME"] = userDirectory,
+            ["HOMEDRIVE"] = userDrive,
+            ["HOMEPATH"] = userPath,
             ["APPDATA"] = roamingDirectory,
             ["LOCALAPPDATA"] = localDirectory,
             ["XDG_DATA_HOME"] = dataDirectory,
@@ -78,7 +96,7 @@ public sealed class SandboxEnvironmentService
             ["TMP"] = tempDirectory,
             ["TEMP"] = tempDirectory,
             ["TMPDIR"] = tempDirectory,
-        }; 
+        };
 
         if (manifest?.EnvironmentVariables is not null)
         {

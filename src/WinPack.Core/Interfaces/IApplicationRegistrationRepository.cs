@@ -7,7 +7,6 @@ public interface IApplicationRegistrationRepository
     Task RegisterAsync(
         Application application,
         ApplicationVersion version,
-        InstallationRecord installationRecord,
         bool isNewApplication,
         CancellationToken cancellationToken = default);
 

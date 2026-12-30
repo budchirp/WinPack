@@ -25,6 +25,7 @@ public partial class App : Application
         {
             _host = ApplicationHost.Create();
             await _host.StartAsync();
+            _host.Services.GetRequiredService<CommandLineToolInstaller>().EnsureInstalled();
             await _host.Services.GetRequiredService<IWinPackInitializer>().InitializeAsync();
 
             _window = _host.Services.GetRequiredService<MainWindow>();

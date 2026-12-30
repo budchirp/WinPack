@@ -20,18 +20,6 @@ public sealed class SqliteApplicationRegistrationRepository : IApplicationRegist
         VALUES ($application_id, $version, $directory, $installed_at, $is_active);
         """;
 
-    private const string SaveInstallationRecordSql = """
-        INSERT INTO installation_records
-            (application_id, installed_files, created_directories, created_shortcuts, tracked_registry_changes)
-        VALUES
-            ($application_id, $installed_files, $created_directories, $created_shortcuts, $tracked_registry_changes)
-        ON CONFLICT (application_id) DO UPDATE SET
-            installed_files = excluded.installed_files,
-            created_directories = excluded.created_directories,
-            created_shortcuts = excluded.created_shortcuts,
-            tracked_registry_changes = excluded.tracked_registry_changes;
-        """;
-
     private const string ActivateVersionSql = """
         UPDATE application_versions
         SET is_active = 1
@@ -59,13 +47,11 @@ public sealed class SqliteApplicationRegistrationRepository : IApplicationRegist
     public async Task RegisterAsync(
         Application application,
         ApplicationVersion version,
-        InstallationRecord installationRecord,
         bool isNewApplication,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(application);
         ArgumentNullException.ThrowIfNull(version);
-        ArgumentNullException.ThrowIfNull(installationRecord);
 
         try
         {
@@ -77,7 +63,6 @@ public sealed class SqliteApplicationRegistrationRepository : IApplicationRegist
             await SaveApplicationAsync(connection, transaction, application, isNewApplication, cancellationToken).ConfigureAwait(false);
             await DeactivateVersionsAsync(connection, transaction, application.Id, cancellationToken).ConfigureAwait(false);
             await InsertVersionAsync(connection, transaction, version, cancellationToken).ConfigureAwait(false);
-            await SaveInstallationRecordAsync(connection, transaction, installationRecord, cancellationToken).ConfigureAwait(false);
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             _logger.LogInformation(
@@ -269,23 +254,6 @@ public sealed class SqliteApplicationRegistrationRepository : IApplicationRegist
         command.Parameters.AddWithValue("$directory", version.Directory);
         command.Parameters.AddWithValue("$installed_at", DatabaseValue.ToDbString(version.InstalledAt));
         command.Parameters.AddWithValue("$is_active", version.IsActive ? 1 : 0);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task SaveInstallationRecordAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        InstallationRecord installationRecord,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = SaveInstallationRecordSql;
-        command.Parameters.AddWithValue("$application_id", installationRecord.ApplicationId);
-        command.Parameters.AddWithValue("$installed_files", DatabaseValue.SerializeJson(installationRecord.InstalledFiles));
-        command.Parameters.AddWithValue("$created_directories", "[]");
-        command.Parameters.AddWithValue("$created_shortcuts", "[]");
-        command.Parameters.AddWithValue("$tracked_registry_changes", "[]");
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

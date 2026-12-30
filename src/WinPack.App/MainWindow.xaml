@@ -56,5 +56,28 @@
 
             <Frame x:Name="ContentFrame" Background="Transparent" />
         </NavigationView>
+
+        <Border
+            x:Name="InAppToast"
+            Grid.RowSpan="2"
+            MaxWidth="420"
+            Margin="24"
+            Padding="16,12"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            Canvas.ZIndex="10"
+            CornerRadius="8"
+            Visibility="Collapsed">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="InAppToastTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    x:Name="InAppToastMessage"
+                    Style="{StaticResource SecondaryTextBlockStyle}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

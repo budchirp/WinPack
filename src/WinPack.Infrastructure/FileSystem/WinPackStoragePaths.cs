@@ -123,6 +123,12 @@ public sealed partial class WinPackStoragePaths : IWinPackStoragePaths
         return EnsureInsideRoot(Path.Combine(CommandShimDirectory, $"{commandName}.cmd"));
     }
 
+    public string GetApplicationLauncherShimPath(string applicationId)
+    {
+        EnsureValidApplicationId(applicationId);
+        return EnsureInsideRoot(Path.Combine(CommandShimDirectory, $"winpack-{applicationId}.cmd"));
+    }
+
     public string GetApplicationMetadataDirectory(string applicationId)
     {
         EnsureValidApplicationId(applicationId);

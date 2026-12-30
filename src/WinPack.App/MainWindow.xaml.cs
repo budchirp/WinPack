@@ -11,11 +11,24 @@ namespace WinPack.App;
 public sealed partial class MainWindow : Window
 {
     private readonly INavigationService _navigationService;
+    private readonly DispatcherTimer _toastTimer;
 
-    public MainWindow(INavigationService navigationService, IWindowContext windowContext)
+    public MainWindow(
+        INavigationService navigationService,
+        IWindowContext windowContext,
+        IToastNotificationService toastNotificationService)
     {
         _navigationService = navigationService;
         InitializeComponent();
+        toastNotificationService.InAppToastRequested += OnInAppToastRequested;
+
+        _toastTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(4),
+        };
+        _toastTimer.Tick += OnToastTimerTick;
+        Closed += OnWindowClosed;
+
         windowContext.WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
 
         ExtendsContentIntoTitleBar = true;
@@ -76,6 +89,31 @@ public sealed partial class MainWindow : Window
     private void OnNavigated(object? sender, PageNavigatedEventArgs eventArguments)
     {
         ApplicationTitleBar.IsBackButtonVisible = eventArguments.CanGoBack;
+    }
+
+    private void OnInAppToastRequested(object? sender, ToastMessageEventArgs eventArguments)
+    {
+        DispatcherQueue.TryEnqueue(() => ShowInAppToast(eventArguments.Title, eventArguments.Message));
+    }
+
+    private void ShowInAppToast(string title, string message)
+    {
+        InAppToastTitle.Text = title;
+        InAppToastMessage.Text = message;
+        InAppToast.Visibility = Visibility.Visible;
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    private void OnToastTimerTick(object? sender, object eventArguments)
+    {
+        _toastTimer.Stop();
+        InAppToast.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnWindowClosed(object sender, WindowEventArgs eventArguments)
+    {
+        _toastTimer.Stop();
     }
 
     [DllImport("user32.dll")]

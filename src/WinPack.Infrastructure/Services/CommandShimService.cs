@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using WinPack.Core.Abstractions;
+using WinPack.Core.Enums;
 using WinPack.Core.Exceptions;
 using WinPack.Core.Interfaces;
 using WinPack.Core.Models;
@@ -109,16 +110,16 @@ public sealed class CommandShimService : ICommandShimService
             .Select(command => command.Name)
             .Concat(nextNames)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var launcherShimPath = _storagePaths.GetApplicationLauncherShimPath(applicationId);
 
         var backups = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in affectedNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var path = _storagePaths.GetCommandShimPath(name);
-            backups[name] = File.Exists(path)
-                ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false)
-                : null;
+            await BackupShimAsync(_storagePaths.GetCommandShimPath(name), backups, cancellationToken).ConfigureAwait(false);
         }
+
+        await BackupShimAsync(launcherShimPath, backups, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -137,16 +138,11 @@ public sealed class CommandShimService : ICommandShimService
                 WriteShim(_storagePaths.GetCommandShimPath(command.Name), content);
             }
 
-            if (nextCommands.Count > 0)
+            WriteShim(launcherShimPath, BuildLauncherShim(applicationId));
+
+            if (_userPathManager.EnsureDirectory(_storagePaths.CommandShimDirectory))
             {
-                if (_userPathManager.EnsureDirectory(_storagePaths.CommandShimDirectory))
-                {
-                    _logger.LogInformation("Added {CommandShimDirectory} to the user PATH", _storagePaths.CommandShimDirectory);
-                }
-            }
-            else if (previousCommands.Count > 0)
-            {
-                RemoveBinFromPathIfUnused();
+                _logger.LogInformation("Added {CommandShimDirectory} to the user PATH", _storagePaths.CommandShimDirectory);
             }
         }
         catch (Exception exception)
@@ -172,6 +168,7 @@ public sealed class CommandShimService : ICommandShimService
 
         var names = manifest?.Commands.Select(command => command.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)
             ?? await FindOwnedShimNamesAsync(applicationId, cancellationToken).ConfigureAwait(false);
+        var launcherShimPath = _storagePaths.GetApplicationLauncherShimPath(applicationId);
 
         try
         {
@@ -181,10 +178,8 @@ public sealed class CommandShimService : ICommandShimService
                 DeleteShim(_storagePaths.GetCommandShimPath(name));
             }
 
-            if (names.Count > 0)
-            {
-                RemoveBinFromPathIfUnused();
-            }
+            DeleteShim(launcherShimPath);
+            RemoveBinFromPathIfUnused();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or WinPackException)
         {
@@ -208,7 +203,7 @@ public sealed class CommandShimService : ICommandShimService
                 }
 
                 var manifest = await _manifestStore.ReadAsync(application.Id, activeVersion.Version, cancellationToken).ConfigureAwait(false);
-                if (manifest is null || manifest.Commands.Count == 0)
+                if (manifest is null)
                 {
                     continue;
                 }
@@ -225,6 +220,16 @@ public sealed class CommandShimService : ICommandShimService
                 _logger.LogWarning(exception, "Could not refresh command shims for application {ApplicationId}", application.Id);
             }
         }
+    }
+
+    private async Task BackupShimAsync(
+        string path,
+        IDictionary<string, byte[]?> backups,
+        CancellationToken cancellationToken)
+    {
+        backups[path] = File.Exists(path)
+            ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false)
+            : null;
     }
 
     private async Task<HashSet<string>> FindOwnedShimNamesAsync(string applicationId, CancellationToken cancellationToken)
@@ -263,7 +268,11 @@ public sealed class CommandShimService : ICommandShimService
             .Append(EscapeBatchSetValue(installDirectory))
             .AppendLine(";%PATH%\"");
 
-        foreach (var environmentVariable in _sandboxEnvironment.Build(applicationId, installDirectory, manifest))
+        foreach (var environmentVariable in _sandboxEnvironment.Build(
+                     applicationId,
+                     installDirectory,
+                     manifest,
+                     preserveUserProfile: manifest.Kind == PackageKind.Cli))
         {
             if (string.Equals(environmentVariable.Key, "PATH", StringComparison.OrdinalIgnoreCase))
             {
@@ -290,6 +299,16 @@ public sealed class CommandShimService : ICommandShimService
             .Append('"')
             .Append(EscapeBatchCommandPath(targetPath))
             .AppendLine("\" %*");
+        builder.AppendLine("exit /b %ERRORLEVEL%");
+        return builder.ToString();
+    }
+
+    private static string BuildLauncherShim(string applicationId)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("@echo off");
+        builder.AppendLine("setlocal");
+        builder.Append("\"%~dp0winpack.exe\" launch \"").Append(applicationId).AppendLine("\"");
         builder.AppendLine("exit /b %ERRORLEVEL%");
         return builder.ToString();
     }
@@ -373,6 +392,11 @@ public sealed class CommandShimService : ICommandShimService
             return;
         }
 
+        if (File.Exists(Path.Combine(_storagePaths.CommandShimDirectory, "winpack.exe")))
+        {
+            return;
+        }
+
         if (_userPathManager.RemoveDirectory(_storagePaths.CommandShimDirectory))
         {
             _logger.LogInformation("Removed {CommandShimDirectory} from the user PATH", _storagePaths.CommandShimDirectory);
@@ -392,11 +416,10 @@ public sealed class CommandShimService : ICommandShimService
 
     private void RestoreShims(IReadOnlyDictionary<string, byte[]?> backups)
     {
-        foreach (var (name, content) in backups)
+        foreach (var (path, content) in backups)
         {
             try
             {
-                var path = _storagePaths.GetCommandShimPath(name);
                 if (content is null)
                 {
                     DeleteShim(path);
@@ -414,7 +437,7 @@ public sealed class CommandShimService : ICommandShimService
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or WinPackPathException)
             {
-                _logger.LogWarning(exception, "Could not restore command shim {CommandName}", name);
+                _logger.LogWarning(exception, "Could not restore command shim {ShimPath}", path);
             }
         }
     }

@@ -38,6 +38,8 @@ public interface IWinPackStoragePaths
 
     string GetCommandShimPath(string commandName);
 
+    string GetApplicationLauncherShimPath(string applicationId);
+
     string GetApplicationMetadataDirectory(string applicationId);
 
     string GetApplicationMetadataFilePath(string applicationId, string version);

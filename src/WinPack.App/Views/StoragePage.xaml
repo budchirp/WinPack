@@ -9,24 +9,12 @@
     <Grid Style="{StaticResource PageRootStyle}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <TextBlock Style="{StaticResource PageTitleTextBlockStyle}" Text="Storage" />
 
-        <InfoBar
-            Grid.Row="1"
-            Title="Something went wrong"
-            IsOpen="{x:Bind ViewModel.HasError, Mode=TwoWay}"
-            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-            Severity="Error">
-            <InfoBar.ActionButton>
-                <Button Command="{x:Bind ViewModel.LoadCommand}" Content="Try again" />
-            </InfoBar.ActionButton>
-        </InfoBar>
-
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="1">
             <ProgressRing
                 Width="32"
                 Height="32"
@@ -124,6 +112,19 @@
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+
+            <InfoBar
+                Title="Something went wrong"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Top"
+                Canvas.ZIndex="10"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=TwoWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error">
+                <InfoBar.ActionButton>
+                    <Button Command="{x:Bind ViewModel.LoadCommand}" Content="Try again" />
+                </InfoBar.ActionButton>
+            </InfoBar>
         </Grid>
     </Grid>
 </Page>

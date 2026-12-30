@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using WinPack.Core.Abstractions;
 using WinPack.Core.Interfaces;
+using WinPack.Core.Models;
 using WinPack.Infrastructure.FileSystem;
 
 namespace WinPack.Infrastructure.Services;
@@ -58,6 +59,7 @@ public sealed class WinPackInitializer : IWinPackInitializer
 
     private async Task RefreshInstalledApplicationsAsync(CancellationToken cancellationToken)
     {
+        var installedStates = new List<InstalledApplicationState>();
         var applications = await _applicationRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
         foreach (var application in applications)
         {
@@ -73,12 +75,8 @@ public sealed class WinPackInitializer : IWinPackInitializer
                 }
 
                 await _currentDirectoryService.SynchronizeAsync(application.Id, activeVersion.Directory, cancellationToken).ConfigureAwait(false);
-
                 var manifest = await _manifestStore.ReadAsync(application.Id, activeVersion.Version, cancellationToken).ConfigureAwait(false);
-                if (manifest is not null)
-                {
-                    await _shortcutService.SynchronizeAsync(application, manifest, cancellationToken: cancellationToken).ConfigureAwait(false);
-                }
+                installedStates.Add(new InstalledApplicationState(application, manifest));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -87,5 +85,31 @@ public sealed class WinPackInitializer : IWinPackInitializer
         }
 
         await _commandShimService.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var installedState in installedStates)
+        {
+            if (installedState.Manifest is null)
+            {
+                continue;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await _shortcutService.SynchronizeAsync(
+                    installedState.Application,
+                    installedState.Manifest,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    exception,
+                    "Could not refresh the Start Menu shortcut for application {ApplicationId}",
+                    installedState.Application.Id);
+            }
+        }
     }
+
+    private sealed record InstalledApplicationState(Application Application, PackageManifest? Manifest);
 }

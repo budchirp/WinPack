@@ -15,20 +15,18 @@ public sealed class StartMenuShortcutService
     private const string ShortcutFolderName = "WinPack";
     private const string ShortcutExtension = ".lnk";
     private const int MaximumShortcutNameLength = 100;
+    private const int MinimizedWindowShowCommand = 7;
 
     private static readonly Guid ShellLinkClassIdentifier = new("00021401-0000-0000-C000-000000000046");
 
     private readonly IWinPackStoragePaths _storagePaths;
-    private readonly SandboxEnvironmentService _sandboxEnvironment;
     private readonly ILogger<StartMenuShortcutService> _logger;
 
     public StartMenuShortcutService(
         IWinPackStoragePaths storagePaths,
-        SandboxEnvironmentService sandboxEnvironment,
         ILogger<StartMenuShortcutService> logger)
     {
         _storagePaths = storagePaths;
-        _sandboxEnvironment = sandboxEnvironment;
         _logger = logger;
     }
 
@@ -71,14 +69,12 @@ public sealed class StartMenuShortcutService
         var shortcutDirectory = Path.GetDirectoryName(shortcutPath)!;
         Directory.CreateDirectory(shortcutDirectory);
 
-        var arguments = string.IsNullOrWhiteSpace(manifest.LaunchArguments)
-            ? string.Empty
-            : _sandboxEnvironment.ExpandVariables(application.Id, currentDirectory, manifest.LaunchArguments);
+        var launcherShimPath = _storagePaths.GetApplicationLauncherShimPath(application.Id);
         var description = string.IsNullOrWhiteSpace(manifest.Description) ? manifest.Name : manifest.Description;
 
         try
         {
-            CreateShortcut(shortcutPath, executablePath, currentDirectory, arguments, description);
+            CreateShortcut(shortcutPath, launcherShimPath, currentDirectory, description, executablePath);
         }
         catch (Exception exception) when (exception is COMException or InvalidCastException or IOException or UnauthorizedAccessException)
         {
@@ -193,10 +189,10 @@ public sealed class StartMenuShortcutService
 
     private static void CreateShortcut(
         string shortcutPath,
-        string executablePath,
+        string targetPath,
         string workingDirectory,
-        string arguments,
-        string description)
+        string description,
+        string iconPath)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -211,19 +207,15 @@ public sealed class StartMenuShortcutService
 
         try
         {
-            shellLink.SetPath(executablePath);
+            shellLink.SetPath(targetPath);
             shellLink.SetWorkingDirectory(workingDirectory);
-            if (!string.IsNullOrEmpty(arguments))
-            {
-                shellLink.SetArguments(arguments);
-            }
-
+            shellLink.SetShowCommand(MinimizedWindowShowCommand);
             if (!string.IsNullOrEmpty(description))
             {
                 shellLink.SetDescription(description);
             }
 
-            shellLink.SetIconLocation(executablePath, 0);
+            shellLink.SetIconLocation(iconPath, 0);
             var persistFile = (IPersistFile)shellLink;
             persistFile.Save(shortcutPath, true);
         }

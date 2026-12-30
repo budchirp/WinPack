@@ -7,6 +7,7 @@ internal static class DatabaseMigrations
     public static IReadOnlyList<DatabaseMigration> All { get; } =
     [
         new DatabaseMigration(1, "Initial schema", InitialSchemaSql),
+        new DatabaseMigration(2, "Remove legacy installation records", RemoveInstallationRecordsSql),
     ];
 
     public static int LatestVersion => All[^1].Version;
@@ -48,5 +49,9 @@ internal static class DatabaseMigrations
             tracked_registry_changes TEXT NOT NULL,
             FOREIGN KEY (application_id) REFERENCES applications (id) ON DELETE CASCADE
         );
+        """;
+
+    private const string RemoveInstallationRecordsSql = """
+        DROP TABLE IF EXISTS installation_records;
         """;
 }

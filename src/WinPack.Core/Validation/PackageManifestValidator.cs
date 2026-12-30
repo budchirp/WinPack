@@ -205,6 +205,12 @@ public static partial class PackageManifestValidator
                     nameof(PackageManifest.Commands),
                     $"The command name '{command.Name}' is invalid. Use 1-{CommandNameValidator.MaxLength} letters, digits, '.', '_', '+', or '-', without reserved device names."));
             }
+            else if (CommandNameValidator.IsReserved(command.Name))
+            {
+                errors.Add(new ManifestValidationError(
+                    nameof(PackageManifest.Commands),
+                    $"The command name '{command.Name}' is reserved for WinPack launcher shims and the WinPack CLI."));
+            }
             else if (!names.Add(command.Name))
             {
                 errors.Add(new ManifestValidationError(

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using WinPack.App.Services;
 using WinPack.Core.Enums;
 using WinPack.Core.Exceptions;
 using WinPack.Core.Interfaces;
@@ -13,7 +14,9 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
 {
     private readonly IInstalledApplicationQueryService _installedApplicationQueryService;
     private readonly IPackageInstallationService _packageInstallationService;
+    private readonly IApplicationLaunchService _applicationLaunchService;
     private readonly IApplicationLifecycleService _lifecycleService;
+    private readonly IToastNotificationService _toastNotificationService;
     private readonly ILogger<InstalledApplicationsViewModel> _logger;
 
     private List<ApplicationListItem> _allApplications = [];
@@ -21,12 +24,16 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
     public InstalledApplicationsViewModel(
         IInstalledApplicationQueryService installedApplicationQueryService,
         IPackageInstallationService packageInstallationService,
+        IApplicationLaunchService applicationLaunchService,
         IApplicationLifecycleService lifecycleService,
+        IToastNotificationService toastNotificationService,
         ILogger<InstalledApplicationsViewModel> logger)
     {
         _installedApplicationQueryService = installedApplicationQueryService;
         _packageInstallationService = packageInstallationService;
+        _applicationLaunchService = applicationLaunchService;
         _lifecycleService = lifecycleService;
+        _toastNotificationService = toastNotificationService;
         _logger = logger;
     }
 
@@ -44,12 +51,6 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool HasStatus { get; set; }
-
-    [ObservableProperty]
-    public partial string StatusMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -147,8 +148,9 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
             var progress = new Progress<PackageInstallationProgress>(ReportInstallProgress);
             var installationResult = await _packageInstallationService.InstallAsync(packagePath, progress);
 
-            StatusMessage = BuildInstallStatus(installationResult);
-            HasStatus = true;
+            _toastNotificationService.Show(
+                installationResult.IsUpdate ? "Application updated" : "Application installed",
+                BuildInstallStatus(installationResult));
             await ReloadAsync();
         }
         catch (OperationCanceledException)
@@ -156,7 +158,7 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            HandleOperationError(exception, "WinPack could not install the package.");
+            HandleOperationError(exception, "Installation failed", "WinPack could not install the package.");
         }
         finally
         {
@@ -171,14 +173,13 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
             return;
         }
 
-        ClearMessages();
         try
         {
-            await _lifecycleService.LaunchAsync(applicationItem.Id);
+            await _applicationLaunchService.LaunchAsync(applicationItem.Id);
         }
         catch (Exception exception)
         {
-            HandleOperationError(exception, "WinPack could not start the application.");
+            HandleOperationError(exception, "Launch failed", "WinPack could not start the application.");
         }
     }
 
@@ -193,10 +194,11 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
         try
         {
             await _lifecycleService.UninstallAsync(applicationItem.Id, deleteUserData);
-            StatusMessage = deleteUserData
-                ? $"Uninstalled {applicationItem.Name} and deleted its data."
-                : $"Uninstalled {applicationItem.Name}. Data kept.";
-            HasStatus = true;
+            _toastNotificationService.Show(
+                "Application uninstalled",
+                deleteUserData
+                    ? $"Uninstalled {applicationItem.Name} and deleted its data."
+                    : $"Uninstalled {applicationItem.Name}. Data kept.");
             await ReloadAsync();
         }
         catch (OperationCanceledException)
@@ -204,7 +206,7 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            HandleOperationError(exception, "WinPack could not uninstall the application.");
+            HandleOperationError(exception, "Uninstall failed", "WinPack could not uninstall the application.");
         }
         finally
         {
@@ -223,8 +225,9 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
         try
         {
             await _lifecycleService.ActivateVersionAsync(applicationItem.Id, version);
-            StatusMessage = $"Activated {applicationItem.Name} version {version}.";
-            HasStatus = true;
+            _toastNotificationService.Show(
+                "Version activated",
+                $"Activated {applicationItem.Name} version {version}.");
             await ReloadAsync();
         }
         catch (OperationCanceledException)
@@ -232,7 +235,7 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            HandleOperationError(exception, "WinPack could not switch versions.");
+            HandleOperationError(exception, "Version switch failed", "WinPack could not switch versions.");
         }
         finally
         {
@@ -242,10 +245,7 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
 
     public void ShowError(string message)
     {
-        HasStatus = false;
-        StatusMessage = string.Empty;
-        HasError = true;
-        ErrorMessage = message;
+        _toastNotificationService.Show("WinPack", message);
     }
 
     private Task ReloadAsync() => LoadAsync(CancellationToken.None);
@@ -281,7 +281,8 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
 
     private void BeginOperation(string message)
     {
-        ClearMessages();
+        HasError = false;
+        ErrorMessage = string.Empty;
         IsBusy = true;
         BusyMessage = message;
     }
@@ -292,28 +293,21 @@ public sealed partial class InstalledApplicationsViewModel : ObservableObject
         BusyMessage = string.Empty;
     }
 
-    private void ClearMessages()
+    private void HandleOperationError(Exception exception, string notificationTitle, string fallbackMessage)
     {
-        HasError = false;
-        ErrorMessage = string.Empty;
-        HasStatus = false;
-        StatusMessage = string.Empty;
-    }
-
-    private void HandleOperationError(Exception exception, string fallbackMessage)
-    {
+        string message;
         if (exception is WinPackException)
         {
             _logger.LogWarning(exception, "Application operation failed: {Operation}", fallbackMessage);
-            ErrorMessage = exception.Message;
+            message = exception.Message;
         }
         else
         {
             _logger.LogError(exception, "Application operation failed: {Operation}", fallbackMessage);
-            ErrorMessage = $"{fallbackMessage} {exception.Message}";
+            message = $"{fallbackMessage} {exception.Message}";
         }
 
-        HasError = true;
+        _toastNotificationService.Show(notificationTitle, message);
     }
 
     private void ApplyFilter()

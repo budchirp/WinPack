@@ -67,9 +67,12 @@ public static class ApplicationHost
         services.AddSingleton<UserPathManager>();
         services.AddSingleton<ICommandShimService, CommandShimService>();
         services.AddSingleton<IPackageInstallationService, WinPackPackageInstaller>();
+        services.AddSingleton<IApplicationLaunchService, ApplicationLaunchService>();
         services.AddSingleton<IApplicationLifecycleService, ApplicationLifecycleService>();
 
+        services.AddSingleton<CommandLineToolInstaller>();
         services.AddSingleton<IWindowContext, WindowContext>();
+        services.AddSingleton<IToastNotificationService, ToastNotificationService>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<MainWindow>();
 
