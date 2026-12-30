@@ -145,7 +145,7 @@ public sealed class ApplicationLifecycleService : IApplicationLifecycleService
         }
 
         await _commandShimService.ValidateCommandsAsync(applicationId, manifest, cancellationToken).ConfigureAwait(false);
-        _sandboxEnvironment.EnsureApplicationDirectories(applicationId);
+        await _sandboxEnvironment.EnsureApplicationDirectoriesAsync(applicationId, cancellationToken).ConfigureAwait(false);
 
         var previousActiveVersionRecord = versions.FirstOrDefault(applicationVersion => applicationVersion.IsActive);
         var previousActiveVersion = previousActiveVersionRecord?.Version;

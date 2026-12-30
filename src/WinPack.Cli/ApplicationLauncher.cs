@@ -24,7 +24,9 @@ internal static class ApplicationLauncher
             connectionFactory,
             NullLogger<SqliteApplicationRepository>.Instance);
         var manifestStore = new InstalledManifestStore(storagePaths);
-        var sandboxEnvironment = new SandboxEnvironmentService(storagePaths);
+        var sandboxEnvironment = new SandboxEnvironmentService(
+            storagePaths,
+            NullLogger<SandboxEnvironmentService>.Instance);
         var currentDirectoryService = new ApplicationCurrentDirectoryService(
             storagePaths,
             NullLogger<ApplicationCurrentDirectoryService>.Instance);

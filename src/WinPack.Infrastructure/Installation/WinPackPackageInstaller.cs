@@ -207,7 +207,7 @@ public sealed class WinPackPackageInstaller : IPackageInstallationService
 
         try
         {
-            _sandboxEnvironment.EnsureApplicationDirectories(manifest.Id);
+            await _sandboxEnvironment.EnsureApplicationDirectoriesAsync(manifest.Id, cancellationToken).ConfigureAwait(false);
 
             if (setupRelativePath is not null)
             {

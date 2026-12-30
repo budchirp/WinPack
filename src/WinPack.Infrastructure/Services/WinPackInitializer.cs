@@ -66,7 +66,7 @@ public sealed class WinPackInitializer : IWinPackInitializer
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                _sandboxEnvironment.EnsureApplicationDirectories(application.Id);
+                await _sandboxEnvironment.EnsureApplicationDirectoriesAsync(application.Id, cancellationToken).ConfigureAwait(false);
 
                 var activeVersion = await _versionRepository.GetActiveAsync(application.Id, cancellationToken).ConfigureAwait(false);
                 if (activeVersion is null)

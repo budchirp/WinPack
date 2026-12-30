@@ -170,6 +170,11 @@ WinPack\
       home\                    sandboxed USERPROFILE/HOME
       home\AppData\Roaming\
       home\AppData\Local\
+      home\Desktop\             junction to the real user Desktop folder
+      home\Documents\           junction to the real user Documents folder
+      home\Downloads\           junction to the real user Downloads folder
+      home\Pictures\            junction to the real user Pictures folder
+      home\Videos\              junction to the real user Videos folder
   cache\
     <id>\
       temp\
@@ -210,6 +215,8 @@ Any failure after the version directory is placed triggers rollback of the datab
 User data under `data\<id>` is kept by default unless deletion is selected during uninstall.
 
 ## Launching sandboxed applications
+
+Each application sandbox home links the real user `Desktop`, `Documents`, `Downloads`, `Pictures`, and `Videos` folders into `data\<id>\home` using directory junctions, so applications can access those user folders through their sandboxed `USERPROFILE`/`HOME`. Existing non-empty sandbox folders are preserved rather than overwritten, and removing an application's data deletes only the links, never the real user folders.
 
 Every installed application gets a launcher shim in `%LOCALAPPDATA%\WinPack\bin`:
 

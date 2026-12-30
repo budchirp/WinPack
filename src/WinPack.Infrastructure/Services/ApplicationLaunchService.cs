@@ -46,7 +46,7 @@ public sealed class ApplicationLaunchService : IApplicationLaunchService
         }
 
         var manifest = await _manifestStore.ReadAsync(application.Id, application.CurrentVersion, cancellationToken).ConfigureAwait(false);
-        _sandboxEnvironment.EnsureApplicationDirectories(application.Id);
+        await _sandboxEnvironment.EnsureApplicationDirectoriesAsync(application.Id, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -58,10 +58,13 @@ public sealed class ApplicationLaunchService : IApplicationLaunchService
         }
 
         var isCli = manifest?.Kind == PackageKind.Cli;
+        var workingDirectory = isCli
+            ? _sandboxEnvironment.GetHomeDirectory(application.Id)
+            : Path.GetDirectoryName(application.ExecutablePath) ?? application.InstallDirectory;
         var processStartInfo = new ProcessStartInfo
         {
             FileName = application.ExecutablePath,
-            WorkingDirectory = isCli ? _sandboxEnvironment.GetHomeDirectory(application.Id) : application.InstallDirectory,
+            WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             CreateNoWindow = false,
         };

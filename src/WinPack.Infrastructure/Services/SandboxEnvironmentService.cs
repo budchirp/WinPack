@@ -1,16 +1,26 @@
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 using WinPack.Core.Abstractions;
+using WinPack.Core.Exceptions;
 using WinPack.Core.Models;
 using WinPack.Core.Packages;
+using WinPack.Infrastructure.FileSystem;
 
 namespace WinPack.Infrastructure.Services;
 
 public sealed class SandboxEnvironmentService
 {
-    private readonly IWinPackStoragePaths _storagePaths;
+    private static readonly Guid DownloadsFolderIdentifier = new("374DE290-123F-4565-9164-39C4925E467B");
 
-    public SandboxEnvironmentService(IWinPackStoragePaths storagePaths)
+    private readonly IWinPackStoragePaths _storagePaths;
+    private readonly ILogger<SandboxEnvironmentService> _logger;
+
+    public SandboxEnvironmentService(
+        IWinPackStoragePaths storagePaths,
+        ILogger<SandboxEnvironmentService> logger)
     {
         _storagePaths = storagePaths;
+        _logger = logger;
     }
 
     public string GetHomeDirectory(string applicationId) =>
@@ -27,7 +37,7 @@ public sealed class SandboxEnvironmentService
         return userProfile;
     }
 
-    public void EnsureApplicationDirectories(string applicationId)
+    public async Task EnsureApplicationDirectoriesAsync(string applicationId, CancellationToken cancellationToken = default)
     {
         var dataDirectory = _storagePaths.GetApplicationDataDirectory(applicationId);
         var homeDirectory = GetHomeDirectory(applicationId);
@@ -36,6 +46,12 @@ public sealed class SandboxEnvironmentService
         Directory.CreateDirectory(Path.Combine(homeDirectory, "AppData", "Roaming"));
         Directory.CreateDirectory(Path.Combine(homeDirectory, "AppData", "Local"));
         Directory.CreateDirectory(_storagePaths.GetApplicationTemporaryDirectory(applicationId));
+
+        foreach (var userFolder in GetUserFolderLinks())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await EnsureUserFolderLinkAsync(homeDirectory, userFolder.Name, userFolder.Path, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public string ExpandVariables(string applicationId, string installDirectory, string value)
@@ -109,6 +125,137 @@ public sealed class SandboxEnvironmentService
         return environment;
     }
 
+    private async Task EnsureUserFolderLinkAsync(
+        string homeDirectory,
+        string folderName,
+        string targetDirectory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(targetDirectory) || !Path.IsPathFullyQualified(targetDirectory))
+            {
+                _logger.LogWarning(
+                    "Skipped linking the {FolderName} folder into the sandbox home because its target could not be determined",
+                    folderName);
+                return;
+            }
+
+            Directory.CreateDirectory(targetDirectory);
+            var linkPath = Path.Combine(homeDirectory, folderName);
+            if (TryGetAttributes(linkPath, out var attributes) && (attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                if ((attributes & FileAttributes.Directory) == 0)
+                {
+                    _logger.LogWarning(
+                        "Skipped linking the {FolderName} folder because a file already exists at {LinkPath}",
+                        folderName,
+                        linkPath);
+                    return;
+                }
+
+                if (Directory.EnumerateFileSystemEntries(linkPath).Any())
+                {
+                    _logger.LogWarning(
+                        "Skipped linking the {FolderName} folder because the existing sandbox folder {LinkPath} is not empty",
+                        folderName,
+                        linkPath);
+                    return;
+                }
+
+                Directory.Delete(linkPath, recursive: false);
+            }
+
+            await DirectoryLink.SynchronizeAsync(
+                linkPath,
+                targetDirectory,
+                $"The {folderName} folder link for the sandbox home",
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or WinPackException)
+        {
+            _logger.LogWarning(exception, "Could not link the {FolderName} user folder into the sandbox home", folderName);
+        }
+    }
+
+    private IReadOnlyList<UserFolderLink> GetUserFolderLinks()
+    {
+        var userProfile = GetCurrentUserDirectory();
+        if (string.IsNullOrWhiteSpace(userProfile))
+        {
+            return [];
+        }
+
+        return
+        [
+            new UserFolderLink("Desktop", GetSpecialFolderDirectory(Environment.SpecialFolder.DesktopDirectory, userProfile, "Desktop")),
+            new UserFolderLink("Documents", GetSpecialFolderDirectory(Environment.SpecialFolder.MyDocuments, userProfile, "Documents")),
+            new UserFolderLink("Downloads", GetDownloadsDirectory(userProfile)),
+            new UserFolderLink("Pictures", GetSpecialFolderDirectory(Environment.SpecialFolder.MyPictures, userProfile, "Pictures")),
+            new UserFolderLink("Videos", GetSpecialFolderDirectory(Environment.SpecialFolder.MyVideos, userProfile, "Videos")),
+        ];
+    }
+
+    private static string GetSpecialFolderDirectory(
+        Environment.SpecialFolder specialFolder,
+        string userProfile,
+        string fallbackName)
+    {
+        var directory = Environment.GetFolderPath(specialFolder);
+        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
+        {
+            directory = Path.Combine(userProfile, fallbackName);
+        }
+
+        return directory;
+    }
+
+    private static string GetDownloadsDirectory(string userProfile)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var folderIdentifier = DownloadsFolderIdentifier;
+                var result = SHGetKnownFolderPath(ref folderIdentifier, 0, IntPtr.Zero, out var pathPointer);
+                if (result == 0 && pathPointer != IntPtr.Zero)
+                {
+                    try
+                    {
+                        var path = Marshal.PtrToStringUni(pathPointer);
+                        if (!string.IsNullOrWhiteSpace(path))
+                        {
+                            return path;
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.FreeCoTaskMem(pathPointer);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+            {
+            }
+        }
+
+        return Path.Combine(userProfile, "Downloads");
+    }
+
+    private static bool TryGetAttributes(string path, out FileAttributes attributes)
+    {
+        try
+        {
+            attributes = File.GetAttributes(path);
+            return true;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            attributes = default;
+            return false;
+        }
+    }
+
     private static string PrependPath(string installDirectory)
     {
         var currentPath = Environment.GetEnvironmentVariable("PATH");
@@ -122,4 +269,13 @@ public sealed class SandboxEnvironmentService
             .Replace(PackageEnvironmentTokens.AppDirectory, installDirectory, StringComparison.OrdinalIgnoreCase)
             .Replace(PackageEnvironmentTokens.AppData, dataDirectory, StringComparison.OrdinalIgnoreCase)
             .Replace(PackageEnvironmentTokens.AppCache, cacheDirectory, StringComparison.OrdinalIgnoreCase);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    private static extern int SHGetKnownFolderPath(
+        ref Guid folderIdentifier,
+        uint flags,
+        IntPtr token,
+        out IntPtr path);
+
+    private sealed record UserFolderLink(string Name, string Path);
 }
