@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "WinPack (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "WinPack (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
