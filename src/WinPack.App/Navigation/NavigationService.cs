@@ -82,7 +82,7 @@ public sealed class NavigationService : INavigationService
     private Page CreatePage(PageKey pageKey) => pageKey switch
     {
         PageKey.Home => _services.GetRequiredService<HomePage>(),
-        PageKey.InstalledApps => _services.GetRequiredService<InstalledAppsPage>(),
+        PageKey.InstalledApplications => _services.GetRequiredService<InstalledApplicationsPage>(),
         PageKey.Storage => _services.GetRequiredService<StoragePage>(),
         PageKey.Settings => _services.GetRequiredService<SettingsPage>(),
         _ => throw new ArgumentOutOfRangeException(nameof(pageKey), pageKey, "Unknown page key."),

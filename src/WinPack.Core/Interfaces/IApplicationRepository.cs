@@ -8,9 +8,5 @@ public interface IApplicationRepository
 
     Task<Application?> GetByIdAsync(string applicationId, CancellationToken cancellationToken = default);
 
-    Task AddAsync(Application application, CancellationToken cancellationToken = default);
-
-    Task UpdateAsync(Application application, CancellationToken cancellationToken = default);
-
     Task<bool> DeleteAsync(string applicationId, CancellationToken cancellationToken = default);
 }

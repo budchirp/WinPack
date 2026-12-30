@@ -28,5 +28,6 @@ public sealed record PackageManifest
     public IReadOnlyList<PackageCommand> Commands { get; init; } = [];
 
     [JsonPropertyName("environment")]
-    public IReadOnlyDictionary<string, string> EnvironmentVariables { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> EnvironmentVariables { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

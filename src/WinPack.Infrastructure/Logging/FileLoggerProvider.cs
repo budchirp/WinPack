@@ -12,7 +12,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
     private readonly string _logFilePath;
     private readonly LogLevel _minimumLevel;
     private readonly long _maxFileSizeBytes;
-    private readonly object _sync = new();
+    private readonly object _synchronizationLock = new();
 
     private StreamWriter? _writer;
     private bool _disabled;
@@ -35,7 +35,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
 
     public void Dispose()
     {
-        lock (_sync)
+        lock (_synchronizationLock)
         {
             if (_disposed)
             {
@@ -69,7 +69,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
 
         var line = builder.ToString();
 
-        lock (_sync)
+        lock (_synchronizationLock)
         {
             if (_disposed || _disabled)
             {
@@ -81,12 +81,12 @@ public sealed class FileLoggerProvider : ILoggerProvider
                 _writer ??= OpenWriter();
                 _writer.WriteLine(line);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception loggingException) when (loggingException is IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 _disabled = true;
                 _writer?.Dispose();
                 _writer = null;
-                Debug.WriteLine($"WinPack file logging was disabled: {ex.Message}");
+                Debug.WriteLine($"WinPack file logging was disabled: {loggingException.Message}");
             }
         }
     }

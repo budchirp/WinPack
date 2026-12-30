@@ -12,14 +12,14 @@ public sealed partial class MainWindow : Window
 {
     private readonly INavigationService _navigationService;
 
-    public MainWindow(INavigationService navigationService, WindowContext windowContext)
+    public MainWindow(INavigationService navigationService, IWindowContext windowContext)
     {
         _navigationService = navigationService;
         InitializeComponent();
         windowContext.WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
 
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
+        SetTitleBar(ApplicationTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
 
@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
         _navigationService.Navigated += OnNavigated;
 
         ConfigureWindow();
-        NavView.SelectedItem = NavView.MenuItems[0];
+        NavigationViewControl.SelectedItem = NavigationViewControl.MenuItems[0];
     }
 
     private void ConfigureWindow()
@@ -44,25 +44,25 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
     }
 
-    private void OnPaneToggleRequested(TitleBar sender, object args)
+    private void OnPaneToggleRequested(TitleBar sender, object eventArguments)
     {
-        NavView.IsPaneOpen = !NavView.IsPaneOpen;
+        NavigationViewControl.IsPaneOpen = !NavigationViewControl.IsPaneOpen;
     }
 
-    private void OnBackRequested(TitleBar sender, object args)
+    private void OnBackRequested(TitleBar sender, object eventArguments)
     {
         _navigationService.GoBack();
     }
 
-    private void OnNavigationSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void OnNavigationSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs eventArguments)
     {
         PageKey pageKey;
 
-        if (args.IsSettingsSelected)
+        if (eventArguments.IsSettingsSelected)
         {
             pageKey = PageKey.Settings;
         }
-        else if (args.SelectedItem is NavigationViewItem { Tag: string tag } && Enum.TryParse(tag, out pageKey))
+        else if (eventArguments.SelectedItem is NavigationViewItem { Tag: string pageTag } && Enum.TryParse(pageTag, out pageKey))
         {
         }
         else
@@ -73,9 +73,9 @@ public sealed partial class MainWindow : Window
         _navigationService.NavigateTo(pageKey, clearBackStack: true);
     }
 
-    private void OnNavigated(object? sender, PageNavigatedEventArgs e)
+    private void OnNavigated(object? sender, PageNavigatedEventArgs eventArguments)
     {
-        AppTitleBar.IsBackButtonVisible = e.CanGoBack;
+        ApplicationTitleBar.IsBackButtonVisible = eventArguments.CanGoBack;
     }
 
     [DllImport("user32.dll")]

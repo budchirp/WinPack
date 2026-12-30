@@ -5,13 +5,13 @@ using WinPack.Core.Validation;
 
 namespace WinPack.Infrastructure.FileSystem;
 
-public sealed partial class WinPackPaths : IWinPackPaths
+public sealed partial class WinPackStoragePaths : IWinPackStoragePaths
 {
     public const string DefaultRootName = "WinPack";
 
     private readonly string _rootWithSeparator;
 
-    public WinPackPaths(string rootDirectory)
+    public WinPackStoragePaths(string rootDirectory)
     {
         if (string.IsNullOrWhiteSpace(rootDirectory))
         {
@@ -28,12 +28,12 @@ public sealed partial class WinPackPaths : IWinPackPaths
             ? RootDirectory
             : RootDirectory + Path.DirectorySeparatorChar;
 
-        AppsDirectory = Path.Combine(RootDirectory, "apps");
+        ApplicationsDirectory = Path.Combine(RootDirectory, "apps");
         DataDirectory = Path.Combine(RootDirectory, "data");
         CacheDirectory = Path.Combine(RootDirectory, "cache");
         MetadataDirectory = Path.Combine(RootDirectory, "metadata");
         StagingDirectory = Path.Combine(RootDirectory, "staging");
-        BinDirectory = Path.Combine(RootDirectory, "bin");
+        CommandShimDirectory = Path.Combine(RootDirectory, "bin");
         LogsDirectory = Path.Combine(RootDirectory, "logs");
         DatabaseDirectory = Path.Combine(RootDirectory, "database");
         DatabasePath = Path.Combine(DatabaseDirectory, "winpack.db");
@@ -41,7 +41,7 @@ public sealed partial class WinPackPaths : IWinPackPaths
 
     public string RootDirectory { get; }
 
-    public string AppsDirectory { get; }
+    public string ApplicationsDirectory { get; }
 
     public string DataDirectory { get; }
 
@@ -51,7 +51,7 @@ public sealed partial class WinPackPaths : IWinPackPaths
 
     public string StagingDirectory { get; }
 
-    public string BinDirectory { get; }
+    public string CommandShimDirectory { get; }
 
     public string LogsDirectory { get; }
 
@@ -79,12 +79,17 @@ public sealed partial class WinPackPaths : IWinPackPaths
     public string GetApplicationDirectory(string applicationId)
     {
         EnsureValidApplicationId(applicationId);
-        return EnsureInsideRoot(Path.Combine(AppsDirectory, applicationId));
+        return EnsureInsideRoot(Path.Combine(ApplicationsDirectory, applicationId));
     }
 
     public string GetApplicationVersionsDirectory(string applicationId)
     {
         return Path.Combine(GetApplicationDirectory(applicationId), "versions");
+    }
+
+    public string GetApplicationCurrentDirectory(string applicationId)
+    {
+        return Path.Combine(GetApplicationDirectory(applicationId), "current");
     }
 
     public string GetVersionDirectory(string applicationId, string version)
@@ -105,7 +110,7 @@ public sealed partial class WinPackPaths : IWinPackPaths
         return EnsureInsideRoot(Path.Combine(CacheDirectory, applicationId));
     }
 
-    public string GetApplicationTempDirectory(string applicationId) =>
+    public string GetApplicationTemporaryDirectory(string applicationId) =>
         Path.Combine(GetApplicationCacheDirectory(applicationId), "temp");
 
     public string GetCommandShimPath(string commandName)
@@ -115,7 +120,7 @@ public sealed partial class WinPackPaths : IWinPackPaths
             throw new WinPackPathException($"'{commandName}' is not a valid command name.");
         }
 
-        return EnsureInsideRoot(Path.Combine(BinDirectory, $"{commandName}.cmd"));
+        return EnsureInsideRoot(Path.Combine(CommandShimDirectory, $"{commandName}.cmd"));
     }
 
     public string GetApplicationMetadataDirectory(string applicationId)
@@ -140,7 +145,11 @@ public sealed partial class WinPackPaths : IWinPackPaths
 
     private static void EnsureValidVersion(string version)
     {
-        if (string.IsNullOrEmpty(version) || version.Length > 64 || !VersionPattern().IsMatch(version) || version.Contains("..", StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(version) ||
+            version.Length > 64 ||
+            !VersionPattern().IsMatch(version) ||
+            version.Contains("..", StringComparison.Ordinal) ||
+            !WindowsPathRules.IsValidSegment(version))
         {
             throw new WinPackPathException($"'{version}' is not a valid version directory name.");
         }

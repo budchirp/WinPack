@@ -8,12 +8,12 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
 {
     private readonly string _connectionString;
 
-    public SqliteConnectionFactory(IWinPackPaths paths)
+    public SqliteConnectionFactory(IWinPackStoragePaths storagePaths)
     {
-        DatabasePath = paths.DatabasePath;
+        DatabasePath = storagePaths.DatabasePath;
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = paths.DatabasePath,
+            DataSource = storagePaths.DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             ForeignKeys = true,
             Pooling = true,
@@ -32,10 +32,10 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             return connection;
         }
-        catch (SqliteException ex)
+        catch (SqliteException exception)
         {
             await connection.DisposeAsync().ConfigureAwait(false);
-            throw new DatabaseException($"Could not open the WinPack database at '{DatabasePath}'.", ex);
+            throw new DatabaseException($"Could not open the WinPack database at '{DatabasePath}'.", exception);
         }
         catch
         {

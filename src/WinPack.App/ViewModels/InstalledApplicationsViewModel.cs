@@ -6,37 +6,27 @@ using WinPack.Core.Enums;
 using WinPack.Core.Exceptions;
 using WinPack.Core.Interfaces;
 using WinPack.Core.Models;
-using WinPack.Infrastructure.Installation;
 
 namespace WinPack.App.ViewModels;
 
-public sealed partial class InstalledAppsViewModel : ObservableObject
+public sealed partial class InstalledApplicationsViewModel : ObservableObject
 {
-    private readonly IApplicationRepository _applicationRepository;
-    private readonly IApplicationVersionRepository _versionRepository;
-    private readonly IStorageUsageService _storageUsageService;
+    private readonly IInstalledApplicationQueryService _installedApplicationQueryService;
     private readonly IPackageInstallationService _packageInstallationService;
     private readonly IApplicationLifecycleService _lifecycleService;
-    private readonly InstalledManifestStore _manifestStore;
-    private readonly ILogger<InstalledAppsViewModel> _logger;
+    private readonly ILogger<InstalledApplicationsViewModel> _logger;
 
     private List<ApplicationListItem> _allApplications = [];
 
-    public InstalledAppsViewModel(
-        IApplicationRepository applicationRepository,
-        IApplicationVersionRepository versionRepository,
-        IStorageUsageService storageUsageService,
+    public InstalledApplicationsViewModel(
+        IInstalledApplicationQueryService installedApplicationQueryService,
         IPackageInstallationService packageInstallationService,
         IApplicationLifecycleService lifecycleService,
-        InstalledManifestStore manifestStore,
-        ILogger<InstalledAppsViewModel> logger)
+        ILogger<InstalledApplicationsViewModel> logger)
     {
-        _applicationRepository = applicationRepository;
-        _versionRepository = versionRepository;
-        _storageUsageService = storageUsageService;
+        _installedApplicationQueryService = installedApplicationQueryService;
         _packageInstallationService = packageInstallationService;
         _lifecycleService = lifecycleService;
-        _manifestStore = manifestStore;
         _logger = logger;
     }
 
@@ -78,7 +68,7 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
 
     public bool CanInteract => !IsBusy;
 
-    public ObservableCollection<ApplicationListItem> Items { get; } = [];
+    public ObservableCollection<ApplicationListItem> Applications { get; } = [];
 
     partial void OnIsLoadingChanged(bool value) => UpdateViewState();
 
@@ -97,38 +87,42 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
 
         try
         {
-            var storedApplications = await _applicationRepository.GetAllAsync(cancellationToken);
-            var storageReport = await _storageUsageService.GetStorageReportAsync(cancellationToken);
-            var sizeById = storageReport.Applications.ToDictionary(
-                item => item.ApplicationId,
-                item => item.TotalBytes,
-                StringComparer.OrdinalIgnoreCase);
-
-            var items = new List<ApplicationListItem>(storedApplications.Count);
-            foreach (var application in storedApplications)
+            var snapshots = await _installedApplicationQueryService.GetInstalledApplicationsAsync(cancellationToken);
+            var applicationItems = new List<ApplicationListItem>(snapshots.Count);
+            foreach (var snapshot in snapshots)
             {
-                var versions = await _versionRepository.GetByApplicationIdAsync(application.Id, cancellationToken);
-                var versionItems = versions
+                if (snapshot.ManifestReadError is not null)
+                {
+                    _logger.LogWarning(
+                        snapshot.ManifestReadError,
+                        "Could not read metadata for application {ApplicationId}",
+                        snapshot.Application.Id);
+                }
+
+                var versionItems = snapshot.Versions
                     .OrderByDescending(version => version.IsActive)
                     .ThenByDescending(version => version.InstalledAt)
                     .Select(version => new ApplicationVersionItem(version.Version, version.IsActive))
                     .ToList();
 
-                var manifest = await TryReadManifestAsync(application, cancellationToken);
-                items.Add(ApplicationListItem.Create(application, sizeById.GetValueOrDefault(application.Id), versionItems, manifest));
+                applicationItems.Add(ApplicationListItem.Create(
+                    snapshot.Application,
+                    snapshot.TotalBytes,
+                    versionItems,
+                    snapshot.Manifest));
             }
 
-            _allApplications = items;
+            _allApplications = applicationItems;
             ApplyFilter();
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _logger.LogError(ex, "Loading the installed applications failed");
+            _logger.LogError(exception, "Loading the installed applications failed");
             HasError = true;
-            ErrorMessage = $"WinPack could not load the installed applications. {ex.Message}";
+            ErrorMessage = $"WinPack could not load the installed applications. {exception.Message}";
         }
         finally
         {
@@ -150,19 +144,19 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         BeginOperation("Validating package…");
         try
         {
-            var progress = new Progress<PackageInstallationProgress>(OnInstallProgress);
-            var result = await _packageInstallationService.InstallAsync(packagePath, progress);
+            var progress = new Progress<PackageInstallationProgress>(ReportInstallProgress);
+            var installationResult = await _packageInstallationService.InstallAsync(packagePath, progress);
 
-            StatusMessage = BuildInstallStatus(result);
+            StatusMessage = BuildInstallStatus(installationResult);
             HasStatus = true;
             await ReloadAsync();
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            HandleOperationError(ex, "WinPack could not install the package.");
+            HandleOperationError(exception, "WinPack could not install the package.");
         }
         finally
         {
@@ -170,7 +164,7 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         }
     }
 
-    public async Task LaunchAsync(ApplicationListItem item)
+    public async Task LaunchAsync(ApplicationListItem applicationItem)
     {
         if (IsBusy)
         {
@@ -180,37 +174,37 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         ClearMessages();
         try
         {
-            await _lifecycleService.LaunchAsync(item.Id);
+            await _lifecycleService.LaunchAsync(applicationItem.Id);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            HandleOperationError(ex, "WinPack could not start the application.");
+            HandleOperationError(exception, "WinPack could not start the application.");
         }
     }
 
-    public async Task UninstallAsync(ApplicationListItem item, bool deleteUserData)
+    public async Task UninstallAsync(ApplicationListItem applicationItem, bool deleteUserData)
     {
         if (IsBusy)
         {
             return;
         }
 
-        BeginOperation($"Uninstalling {item.Name}…");
+        BeginOperation($"Uninstalling {applicationItem.Name}…");
         try
         {
-            await _lifecycleService.UninstallAsync(item.Id, deleteUserData);
+            await _lifecycleService.UninstallAsync(applicationItem.Id, deleteUserData);
             StatusMessage = deleteUserData
-                ? $"Uninstalled {item.Name} and deleted its data."
-                : $"Uninstalled {item.Name}. Data kept.";
+                ? $"Uninstalled {applicationItem.Name} and deleted its data."
+                : $"Uninstalled {applicationItem.Name}. Data kept.";
             HasStatus = true;
             await ReloadAsync();
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            HandleOperationError(ex, "WinPack could not uninstall the application.");
+            HandleOperationError(exception, "WinPack could not uninstall the application.");
         }
         finally
         {
@@ -218,27 +212,27 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         }
     }
 
-    public async Task ActivateVersionAsync(ApplicationListItem item, string version)
+    public async Task ActivateVersionAsync(ApplicationListItem applicationItem, string version)
     {
         if (IsBusy)
         {
             return;
         }
 
-        BeginOperation($"Switching {item.Name} to version {version}…");
+        BeginOperation($"Switching {applicationItem.Name} to version {version}…");
         try
         {
-            await _lifecycleService.ActivateVersionAsync(item.Id, version);
-            StatusMessage = $"Activated {item.Name} version {version}.";
+            await _lifecycleService.ActivateVersionAsync(applicationItem.Id, version);
+            StatusMessage = $"Activated {applicationItem.Name} version {version}.";
             HasStatus = true;
             await ReloadAsync();
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            HandleOperationError(ex, "WinPack could not switch versions.");
+            HandleOperationError(exception, "WinPack could not switch versions.");
         }
         finally
         {
@@ -256,20 +250,7 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
 
     private Task ReloadAsync() => LoadAsync(CancellationToken.None);
 
-    private async Task<PackageManifest?> TryReadManifestAsync(Application application, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await _manifestStore.ReadAsync(application.Id, application.CurrentVersion, cancellationToken);
-        }
-        catch (WinPackException ex)
-        {
-            _logger.LogWarning(ex, "Could not read metadata for application {ApplicationId}", application.Id);
-            return null;
-        }
-    }
-
-    private void OnInstallProgress(PackageInstallationProgress progress)
+    private void ReportInstallProgress(PackageInstallationProgress progress)
     {
         BusyMessage = progress.Stage switch
         {
@@ -283,18 +264,18 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         };
     }
 
-    private static string BuildInstallStatus(PackageInstallationResult result)
+    private static string BuildInstallStatus(PackageInstallationResult installationResult)
     {
-        var action = result.IsUpdate
-            ? $"Updated {result.Manifest.Name} to version {result.Manifest.Version}."
-            : $"Installed {result.Manifest.Name} version {result.Manifest.Version}.";
+        var action = installationResult.IsUpdate
+            ? $"Updated {installationResult.Manifest.Name} to version {installationResult.Manifest.Version}."
+            : $"Installed {installationResult.Manifest.Name} version {installationResult.Manifest.Version}.";
 
-        if (result.Manifest.Commands.Count == 0)
+        if (installationResult.Manifest.Commands.Count == 0)
         {
             return action;
         }
 
-        var commands = string.Join(", ", result.Manifest.Commands.Select(command => command.Name));
+        var commands = string.Join(", ", installationResult.Manifest.Commands.Select(command => command.Name));
         return $"{action} Run {commands} in a new terminal.";
     }
 
@@ -319,17 +300,17 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         StatusMessage = string.Empty;
     }
 
-    private void HandleOperationError(Exception ex, string fallbackMessage)
+    private void HandleOperationError(Exception exception, string fallbackMessage)
     {
-        if (ex is WinPackException)
+        if (exception is WinPackException)
         {
-            _logger.LogWarning(ex, "Application operation failed: {Operation}", fallbackMessage);
-            ErrorMessage = ex.Message;
+            _logger.LogWarning(exception, "Application operation failed: {Operation}", fallbackMessage);
+            ErrorMessage = exception.Message;
         }
         else
         {
-            _logger.LogError(ex, "Application operation failed: {Operation}", fallbackMessage);
-            ErrorMessage = $"{fallbackMessage} {ex.Message}";
+            _logger.LogError(exception, "Application operation failed: {Operation}", fallbackMessage);
+            ErrorMessage = $"{fallbackMessage} {exception.Message}";
         }
 
         HasError = true;
@@ -341,16 +322,16 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         var matches = query.Length == 0
             ? _allApplications
             : _allApplications
-                .Where(item =>
-                    item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-                    item.Publisher.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-                    item.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Where(applicationItem =>
+                    applicationItem.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                    applicationItem.Publisher.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                    applicationItem.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-        Items.Clear();
-        foreach (var item in matches)
+        Applications.Clear();
+        foreach (var applicationItem in matches)
         {
-            Items.Add(item);
+            Applications.Add(applicationItem);
         }
 
         UpdateViewState();
@@ -362,8 +343,8 @@ public sealed partial class InstalledAppsViewModel : ObservableObject
         var ready = !IsLoading;
 
         ShowEmptyLibrary = ready && !HasError && !hasLibrary;
-        ShowNoMatches = ready && !HasError && hasLibrary && Items.Count == 0;
-        ShowList = ready && Items.Count > 0;
+        ShowNoMatches = ready && !HasError && hasLibrary && Applications.Count == 0;
+        ShowList = ready && Applications.Count > 0;
         CountDisplay = _allApplications.Count switch
         {
             0 => string.Empty,

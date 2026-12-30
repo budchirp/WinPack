@@ -65,28 +65,28 @@ public sealed partial class HomeViewModel : ObservableObject
         {
             var storedApplications = await _applicationRepository.GetAllAsync(cancellationToken);
             var storageReport = await _storageUsageService.GetStorageReportAsync(cancellationToken);
-            var sizeById = storageReport.Applications.ToDictionary(
-                item => item.ApplicationId,
-                item => item.TotalBytes,
+            var sizeByApplicationId = storageReport.Applications.ToDictionary(
+                usage => usage.ApplicationId,
+                usage => usage.TotalBytes,
                 StringComparer.OrdinalIgnoreCase);
 
             var applications = storedApplications
-                .Select(application => ApplicationListItem.Create(application, sizeById.GetValueOrDefault(application.Id)))
+                .Select(application => ApplicationListItem.Create(application, sizeByApplicationId.GetValueOrDefault(application.Id)))
                 .ToList();
 
-            ReplaceItems(
+            ReplaceApplications(
                 RecentlyInstalled,
                 applications
-                    .OrderByDescending(item => item.InstalledAt)
-                    .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .OrderByDescending(applicationItem => applicationItem.InstalledAt)
+                    .ThenBy(applicationItem => applicationItem.Name, StringComparer.CurrentCultureIgnoreCase)
                     .Take(RecentItemCount));
 
-            ReplaceItems(
+            ReplaceApplications(
                 RecentlyUpdated,
                 applications
-                    .Where(item => item.UpdatedAt > item.InstalledAt)
-                    .OrderByDescending(item => item.UpdatedAt)
-                    .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .Where(applicationItem => applicationItem.UpdatedAt > applicationItem.InstalledAt)
+                    .OrderByDescending(applicationItem => applicationItem.UpdatedAt)
+                    .ThenBy(applicationItem => applicationItem.Name, StringComparer.CurrentCultureIgnoreCase)
                     .Take(RecentItemCount));
 
             InstalledCountDisplay = applications.Count.ToString(CultureInfo.CurrentCulture);
@@ -98,11 +98,11 @@ public sealed partial class HomeViewModel : ObservableObject
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _logger.LogError(ex, "Loading the home page failed");
+            _logger.LogError(exception, "Loading the home page failed");
             HasError = true;
-            ErrorMessage = $"WinPack could not load the application library. {ex.Message}";
+            ErrorMessage = $"WinPack could not load the application library. {exception.Message}";
         }
         finally
         {
@@ -110,12 +110,14 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
-    private static void ReplaceItems(ObservableCollection<ApplicationListItem> target, IEnumerable<ApplicationListItem> source)
+    private static void ReplaceApplications(
+        ObservableCollection<ApplicationListItem> target,
+        IEnumerable<ApplicationListItem> applicationItems)
     {
         target.Clear();
-        foreach (var item in source)
+        foreach (var applicationItem in applicationItems)
         {
-            target.Add(item);
+            target.Add(applicationItem);
         }
     }
 }

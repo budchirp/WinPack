@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:WinPack.App.Controls"
-    xmlns:vm="using:WinPack.App.ViewModels">
+    xmlns:viewModels="using:WinPack.App.ViewModels">
 
     <Grid Style="{StaticResource PageRootStyle}">
         <Grid.RowDefinitions>
@@ -33,20 +33,20 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
-                Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
-            <ScrollViewer Visibility="{x:Bind ViewModel.ShowContent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ScrollViewer Visibility="{x:Bind ViewModel.ShowContent, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <StackPanel Spacing="24">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <controls:StatCard
+                        <controls:StatisticsCard
                             Glyph="&#xE71D;"
                             Label="Installed applications"
                             Value="{x:Bind ViewModel.InstalledCountDisplay, Mode=OneWay}" />
-                        <controls:StatCard
+                        <controls:StatisticsCard
                             Grid.Column="1"
                             Glyph="&#xEDA2;"
                             Label="Managed storage"
@@ -57,7 +57,7 @@
                         <TextBlock Style="{StaticResource SectionHeaderTextBlockStyle}" Text="Recently installed" />
                         <ItemsControl ItemsSource="{x:Bind ViewModel.RecentlyInstalled}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ApplicationListItem">
+                                <DataTemplate x:DataType="viewModels:ApplicationListItem">
                                     <Border Margin="0,0,0,8" Style="{StaticResource ListCardItemStyle}">
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions>
@@ -101,7 +101,7 @@
                         </ItemsControl>
                         <Border
                             Style="{StaticResource SubtleCardBorderStyle}"
-                            Visibility="{x:Bind ViewModel.HasRecentlyInstalled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                            Visibility="{x:Bind ViewModel.HasRecentlyInstalled, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <TextBlock Style="{StaticResource SecondaryTextBlockStyle}" Text="Nothing installed yet." />
                         </Border>
                     </StackPanel>
@@ -110,7 +110,7 @@
                         <TextBlock Style="{StaticResource SectionHeaderTextBlockStyle}" Text="Recently updated" />
                         <ItemsControl ItemsSource="{x:Bind ViewModel.RecentlyUpdated}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ApplicationListItem">
+                                <DataTemplate x:DataType="viewModels:ApplicationListItem">
                                     <Border Margin="0,0,0,8" Style="{StaticResource ListCardItemStyle}">
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions>
@@ -154,7 +154,7 @@
                         </ItemsControl>
                         <Border
                             Style="{StaticResource SubtleCardBorderStyle}"
-                            Visibility="{x:Bind ViewModel.HasRecentlyUpdated, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                            Visibility="{x:Bind ViewModel.HasRecentlyUpdated, Mode=OneWay, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <TextBlock Style="{StaticResource SecondaryTextBlockStyle}" Text="No updates yet." />
                         </Border>
                     </StackPanel>

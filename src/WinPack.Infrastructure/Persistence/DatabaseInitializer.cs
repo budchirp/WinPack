@@ -41,7 +41,7 @@ public sealed class DatabaseInitializer : IDatabaseInitializer
                 return;
             }
 
-            foreach (var migration in DatabaseMigrations.All.Where(m => m.Version > currentVersion).OrderBy(m => m.Version))
+            foreach (var migration in DatabaseMigrations.All.Where(migration => migration.Version > currentVersion).OrderBy(migration => migration.Version))
             {
                 await ApplyMigrationAsync(connection, migration, cancellationToken).ConfigureAwait(false);
                 _logger.LogInformation(
@@ -50,9 +50,9 @@ public sealed class DatabaseInitializer : IDatabaseInitializer
                     migration.Name);
             }
         }
-        catch (SqliteException ex)
+        catch (SqliteException exception)
         {
-            throw new DatabaseException("The WinPack database could not be initialized.", ex);
+            throw new DatabaseException("The WinPack database could not be initialized.", exception);
         }
     }
 
@@ -67,8 +67,8 @@ public sealed class DatabaseInitializer : IDatabaseInitializer
     {
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA user_version;";
-        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return Convert.ToInt32(result, CultureInfo.InvariantCulture);
+        var schemaVersionValue = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt32(schemaVersionValue, CultureInfo.InvariantCulture);
     }
 
     private static async Task ApplyMigrationAsync(SqliteConnection connection, DatabaseMigration migration, CancellationToken cancellationToken)

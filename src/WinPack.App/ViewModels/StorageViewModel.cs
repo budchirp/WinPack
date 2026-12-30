@@ -67,7 +67,7 @@ public sealed partial class StorageViewModel : ObservableObject
         {
             var report = await _storageUsageService.GetStorageReportAsync(cancellationToken);
             var storedApplications = await _applicationRepository.GetAllAsync(cancellationToken);
-            var nameById = storedApplications.ToDictionary(
+            var nameByApplicationId = storedApplications.ToDictionary(
                 application => application.Id,
                 application => application.Name,
                 StringComparer.OrdinalIgnoreCase);
@@ -75,7 +75,7 @@ public sealed partial class StorageViewModel : ObservableObject
             Applications.Clear();
             foreach (var usage in report.Applications)
             {
-                var name = nameById.GetValueOrDefault(usage.ApplicationId) ?? usage.ApplicationId;
+                var name = nameByApplicationId.GetValueOrDefault(usage.ApplicationId) ?? usage.ApplicationId;
                 Applications.Add(StorageApplicationItem.Create(usage, name, report.TotalBytes));
             }
 
@@ -90,12 +90,12 @@ public sealed partial class StorageViewModel : ObservableObject
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _logger.LogError(ex, "Loading storage usage failed");
+            _logger.LogError(exception, "Loading storage usage failed");
             Applications.Clear();
             HasError = true;
-            ErrorMessage = $"WinPack could not measure storage usage. {ex.Message}";
+            ErrorMessage = $"WinPack could not measure storage usage. {exception.Message}";
         }
         finally
         {

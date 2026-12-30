@@ -9,7 +9,7 @@ public interface ICommandShimService
         PackageManifest manifest,
         CancellationToken cancellationToken = default);
 
-    Task SyncAsync(
+    Task SynchronizeAsync(
         string applicationId,
         PackageManifest? previousManifest,
         PackageManifest manifest,
@@ -20,4 +20,6 @@ public interface ICommandShimService
         string applicationId,
         PackageManifest? manifest,
         CancellationToken cancellationToken = default);
+
+    Task ReconcileAsync(CancellationToken cancellationToken = default);
 }

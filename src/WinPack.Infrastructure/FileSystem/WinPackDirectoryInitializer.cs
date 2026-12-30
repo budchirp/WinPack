@@ -6,12 +6,12 @@ namespace WinPack.Infrastructure.FileSystem;
 
 public sealed class WinPackDirectoryInitializer
 {
-    private readonly IWinPackPaths _paths;
+    private readonly IWinPackStoragePaths _storagePaths;
     private readonly ILogger<WinPackDirectoryInitializer> _logger;
 
-    public WinPackDirectoryInitializer(IWinPackPaths paths, ILogger<WinPackDirectoryInitializer> logger)
+    public WinPackDirectoryInitializer(IWinPackStoragePaths storagePaths, ILogger<WinPackDirectoryInitializer> logger)
     {
-        _paths = paths;
+        _storagePaths = storagePaths;
         _logger = logger;
     }
 
@@ -21,15 +21,15 @@ public sealed class WinPackDirectoryInitializer
 
         string[] directories =
         [
-            _paths.RootDirectory,
-            _paths.AppsDirectory,
-            _paths.DataDirectory,
-            _paths.CacheDirectory,
-            _paths.MetadataDirectory,
-            _paths.StagingDirectory,
-            _paths.BinDirectory,
-            _paths.LogsDirectory,
-            _paths.DatabaseDirectory,
+            _storagePaths.RootDirectory,
+            _storagePaths.ApplicationsDirectory,
+            _storagePaths.DataDirectory,
+            _storagePaths.CacheDirectory,
+            _storagePaths.MetadataDirectory,
+            _storagePaths.StagingDirectory,
+            _storagePaths.CommandShimDirectory,
+            _storagePaths.LogsDirectory,
+            _storagePaths.DatabaseDirectory,
         ];
 
         var createdCount = 0;
@@ -49,15 +49,15 @@ public sealed class WinPackDirectoryInitializer
                 createdCount++;
                 _logger.LogInformation("Created WinPack directory {Directory}", directory);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
             {
-                throw new WinPackInitializationException($"The WinPack directory '{directory}' could not be created.", ex);
+                throw new WinPackInitializationException($"The WinPack directory '{directory}' could not be created.", exception);
             }
         }
 
         _logger.LogInformation(
             "WinPack directory structure is ready at {RootDirectory} ({CreatedCount} directories created)",
-            _paths.RootDirectory,
+            _storagePaths.RootDirectory,
             createdCount);
 
         return Task.CompletedTask;

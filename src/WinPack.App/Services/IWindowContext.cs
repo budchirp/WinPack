@@ -2,5 +2,5 @@ namespace WinPack.App.Services;
 
 public interface IWindowContext
 {
-    IntPtr WindowHandle { get; }
+    IntPtr WindowHandle { get; set; }
 }

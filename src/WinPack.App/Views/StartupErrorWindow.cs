@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using WinPack.App.Services;
 using WinPack.Infrastructure.FileSystem;
 
 namespace WinPack.App.Views;
@@ -14,7 +15,8 @@ public sealed class StartupErrorWindow : Window
         var logHint = "Check the log file in the WinPack logs folder for more details.";
         try
         {
-            logHint = $"Details are written to {Path.Combine(WinPackPaths.GetDefaultRootDirectory(), "logs", "winpack.log")}.";
+            var storagePaths = new WinPackStoragePaths(WinPackStoragePaths.GetDefaultRootDirectory());
+            logHint = $"Details are written to {Path.Combine(storagePaths.LogsDirectory, ApplicationHost.LogFileName)}.";
         }
         catch (Core.Exceptions.WinPackPathException)
         {

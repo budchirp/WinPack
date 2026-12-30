@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using WinPack.Core.Abstractions;
 using WinPack.Core.Interfaces;
 using WinPack.Infrastructure.FileSystem;
-using WinPack.Infrastructure.Installation;
 
 namespace WinPack.Infrastructure.Services;
 
@@ -12,10 +11,12 @@ public sealed class WinPackInitializer : IWinPackInitializer
     private readonly IDatabaseInitializer _databaseInitializer;
     private readonly IApplicationRepository _applicationRepository;
     private readonly IApplicationVersionRepository _versionRepository;
-    private readonly InstalledManifestStore _manifestStore;
+    private readonly IPackageManifestStore _manifestStore;
     private readonly SandboxEnvironmentService _sandboxEnvironment;
     private readonly ICommandShimService _commandShimService;
-    private readonly IWinPackPaths _paths;
+    private readonly ApplicationCurrentDirectoryService _currentDirectoryService;
+    private readonly StartMenuShortcutService _shortcutService;
+    private readonly IWinPackStoragePaths _storagePaths;
     private readonly ILogger<WinPackInitializer> _logger;
 
     public WinPackInitializer(
@@ -23,10 +24,12 @@ public sealed class WinPackInitializer : IWinPackInitializer
         IDatabaseInitializer databaseInitializer,
         IApplicationRepository applicationRepository,
         IApplicationVersionRepository versionRepository,
-        InstalledManifestStore manifestStore,
+        IPackageManifestStore manifestStore,
         SandboxEnvironmentService sandboxEnvironment,
         ICommandShimService commandShimService,
-        IWinPackPaths paths,
+        ApplicationCurrentDirectoryService currentDirectoryService,
+        StartMenuShortcutService shortcutService,
+        IWinPackStoragePaths storagePaths,
         ILogger<WinPackInitializer> logger)
     {
         _directoryInitializer = directoryInitializer;
@@ -36,13 +39,15 @@ public sealed class WinPackInitializer : IWinPackInitializer
         _manifestStore = manifestStore;
         _sandboxEnvironment = sandboxEnvironment;
         _commandShimService = commandShimService;
-        _paths = paths;
+        _currentDirectoryService = currentDirectoryService;
+        _shortcutService = shortcutService;
+        _storagePaths = storagePaths;
         _logger = logger;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Initializing WinPack environment at {RootDirectory}", _paths.RootDirectory);
+        _logger.LogInformation("Initializing WinPack environment at {RootDirectory}", _storagePaths.RootDirectory);
 
         await _directoryInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
         await _databaseInitializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
@@ -67,23 +72,20 @@ public sealed class WinPackInitializer : IWinPackInitializer
                     continue;
                 }
 
-                var manifest = await _manifestStore.ReadAsync(application.Id, activeVersion.Version, cancellationToken).ConfigureAwait(false);
-                if (manifest is null || manifest.Commands.Count == 0)
-                {
-                    continue;
-                }
+                await _currentDirectoryService.SynchronizeAsync(application.Id, activeVersion.Directory, cancellationToken).ConfigureAwait(false);
 
-                await _commandShimService.SyncAsync(
-                    application.Id,
-                    manifest,
-                    manifest,
-                    activeVersion.Directory,
-                    cancellationToken).ConfigureAwait(false);
+                var manifest = await _manifestStore.ReadAsync(application.Id, activeVersion.Version, cancellationToken).ConfigureAwait(false);
+                if (manifest is not null)
+                {
+                    await _shortcutService.SynchronizeAsync(application, manifest, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                _logger.LogWarning(ex, "Could not refresh the sandbox environment for application {ApplicationId}", application.Id);
+                _logger.LogWarning(exception, "Could not refresh the environment for application {ApplicationId}", application.Id);
             }
         }
+
+        await _commandShimService.ReconcileAsync(cancellationToken).ConfigureAwait(false);
     }
 }

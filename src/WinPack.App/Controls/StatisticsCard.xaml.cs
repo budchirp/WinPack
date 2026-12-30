@@ -3,27 +3,27 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace WinPack.App.Controls;
 
-public sealed partial class StatCard : UserControl
+public sealed partial class StatisticsCard : UserControl
 {
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
         nameof(Label),
         typeof(string),
-        typeof(StatCard),
+        typeof(StatisticsCard),
         new PropertyMetadata(string.Empty));
 
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
         nameof(Value),
         typeof(string),
-        typeof(StatCard),
+        typeof(StatisticsCard),
         new PropertyMetadata(string.Empty));
 
     public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
         nameof(Glyph),
         typeof(string),
-        typeof(StatCard),
+        typeof(StatisticsCard),
         new PropertyMetadata(string.Empty));
 
-    public StatCard()
+    public StatisticsCard()
     {
         InitializeComponent();
     }

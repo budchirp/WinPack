@@ -3,7 +3,7 @@ namespace WinPack.App.Navigation;
 public enum PageKey
 {
     Home,
-    InstalledApps,
+    InstalledApplications,
     Storage,
     Settings,
 }

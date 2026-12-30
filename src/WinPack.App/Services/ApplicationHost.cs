@@ -2,11 +2,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WinPack.App.Navigation;
-using WinPack.App.Services;
 using WinPack.App.ViewModels;
 using WinPack.App.Views;
 using WinPack.Core.Abstractions;
 using WinPack.Core.Interfaces;
+using WinPack.Core.Services;
 using WinPack.Infrastructure.FileSystem;
 using WinPack.Infrastructure.Installation;
 using WinPack.Infrastructure.Logging;
@@ -16,14 +16,14 @@ using WinPack.Infrastructure.Services;
 
 namespace WinPack.App.Services;
 
-public static class AppHost
+public static class ApplicationHost
 {
     public const string LogFileName = "winpack.log";
 
     public static IHost Create()
     {
-        var paths = new WinPackPaths(WinPackPaths.GetDefaultRootDirectory());
-        var logFilePath = Path.Combine(paths.LogsDirectory, LogFileName);
+        var storagePaths = new WinPackStoragePaths(WinPackStoragePaths.GetDefaultRootDirectory());
+        var logFilePath = Path.Combine(storagePaths.LogsDirectory, LogFileName);
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
@@ -32,7 +32,7 @@ public static class AppHost
         });
 
         ConfigureLogging(builder.Logging, logFilePath);
-        ConfigureServices(builder.Services, paths);
+        ConfigureServices(builder.Services, storagePaths);
 
         return builder.Build();
     }
@@ -48,36 +48,38 @@ public static class AppHost
 #endif
     }
 
-    private static void ConfigureServices(IServiceCollection services, WinPackPaths paths)
+    private static void ConfigureServices(IServiceCollection services, WinPackStoragePaths storagePaths)
     {
-        services.AddSingleton<IWinPackPaths>(paths);
+        services.AddSingleton<IWinPackStoragePaths>(storagePaths);
         services.AddSingleton<WinPackDirectoryInitializer>();
         services.AddSingleton<ISqliteConnectionFactory, SqliteConnectionFactory>();
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
         services.AddSingleton<IWinPackInitializer, WinPackInitializer>();
         services.AddSingleton<IApplicationRepository, SqliteApplicationRepository>();
         services.AddSingleton<IApplicationVersionRepository, SqliteApplicationVersionRepository>();
-        services.AddSingleton<IInstallationRepository, SqliteInstallationRepository>();
+        services.AddSingleton<IApplicationRegistrationRepository, SqliteApplicationRegistrationRepository>();
+        services.AddSingleton<IPackageManifestStore, InstalledManifestStore>();
+        services.AddSingleton<IInstalledApplicationQueryService, InstalledApplicationQueryService>();
         services.AddSingleton<IStorageUsageService, StorageUsageService>();
-        services.AddSingleton<InstalledManifestStore>();
         services.AddSingleton<SandboxEnvironmentService>();
+        services.AddSingleton<ApplicationCurrentDirectoryService>();
+        services.AddSingleton<StartMenuShortcutService>();
         services.AddSingleton<UserPathManager>();
         services.AddSingleton<ICommandShimService, CommandShimService>();
         services.AddSingleton<IPackageInstallationService, WinPackPackageInstaller>();
         services.AddSingleton<IApplicationLifecycleService, ApplicationLifecycleService>();
 
-        services.AddSingleton<WindowContext>();
-        services.AddSingleton<IWindowContext>(provider => provider.GetRequiredService<WindowContext>());
+        services.AddSingleton<IWindowContext, WindowContext>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<MainWindow>();
 
         services.AddTransient<HomeViewModel>();
-        services.AddTransient<InstalledAppsViewModel>();
+        services.AddTransient<InstalledApplicationsViewModel>();
         services.AddTransient<StorageViewModel>();
         services.AddTransient<SettingsViewModel>();
 
         services.AddTransient<HomePage>();
-        services.AddTransient<InstalledAppsPage>();
+        services.AddTransient<InstalledApplicationsPage>();
         services.AddTransient<StoragePage>();
         services.AddTransient<SettingsPage>();
     }

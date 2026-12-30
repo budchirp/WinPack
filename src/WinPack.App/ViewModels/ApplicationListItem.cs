@@ -1,4 +1,3 @@
-using WinPack.Core.Enums;
 using WinPack.Core.Models;
 
 namespace WinPack.App.ViewModels;
@@ -33,13 +32,9 @@ public sealed record ApplicationListItem
 
     public required string UpdatedDisplay { get; init; }
 
-    public long SizeBytes { get; init; }
-
     public DateTimeOffset InstalledAt { get; init; }
 
     public DateTimeOffset UpdatedAt { get; init; }
-
-    public ApplicationStatus Status { get; init; }
 
     public static ApplicationListItem Create(
         Application application,
@@ -60,9 +55,7 @@ public sealed record ApplicationListItem
         SizeDisplay = DisplayFormat.FormatBytes(sizeBytes),
         InstalledDisplay = DisplayFormat.FormatDate(application.InstalledAt),
         UpdatedDisplay = DisplayFormat.FormatDate(application.UpdatedAt),
-        SizeBytes = sizeBytes,
         InstalledAt = application.InstalledAt,
         UpdatedAt = application.UpdatedAt,
-        Status = application.Status,
     };
 }

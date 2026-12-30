@@ -50,9 +50,9 @@ public sealed class SqliteApplicationVersionRepository : IApplicationVersionRepo
 
             return versions;
         }
-        catch (SqliteException ex)
+        catch (SqliteException exception)
         {
-            throw Fail(ex, $"read versions of application '{applicationId}'");
+            throw Fail(exception, $"read versions of application '{applicationId}'");
         }
     }
 
@@ -77,146 +77,9 @@ public sealed class SqliteApplicationVersionRepository : IApplicationVersionRepo
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Map(reader) : null;
         }
-        catch (SqliteException ex)
+        catch (SqliteException exception)
         {
-            throw Fail(ex, $"read the active version of application '{applicationId}'");
-        }
-    }
-
-    public async Task AddAsync(ApplicationVersion version, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(version);
-
-        var key = $"{version.ApplicationId}@{version.Version}";
-
-        try
-        {
-            await using var connection = await _connectionFactory.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await using var transaction = (SqliteTransaction)await connection
-                .BeginTransactionAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            if (version.IsActive)
-            {
-                await using var deactivate = connection.CreateCommand();
-                deactivate.Transaction = transaction;
-                deactivate.CommandText = """
-                    UPDATE application_versions
-                    SET is_active = 0
-                    WHERE application_id = $application_id AND is_active = 1;
-                    """;
-                deactivate.Parameters.AddWithValue("$application_id", version.ApplicationId);
-                await deactivate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await using (var insert = connection.CreateCommand())
-            {
-                insert.Transaction = transaction;
-                insert.CommandText = $"""
-                    INSERT INTO application_versions ({SelectColumns})
-                    VALUES ($application_id, $version, $directory, $installed_at, $is_active);
-                    """;
-                insert.Parameters.AddWithValue("$application_id", version.ApplicationId);
-                insert.Parameters.AddWithValue("$version", version.Version);
-                insert.Parameters.AddWithValue("$directory", version.Directory);
-                insert.Parameters.AddWithValue("$installed_at", DbValue.ToDbString(version.InstalledAt));
-                insert.Parameters.AddWithValue("$is_active", version.IsActive ? 1 : 0);
-                await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("Added version {Version} of application {ApplicationId}", version.Version, version.ApplicationId);
-        }
-        catch (SqliteException ex) when (DbValue.IsUniqueConstraintViolation(ex))
-        {
-            throw new DuplicateEntityException(nameof(ApplicationVersion), key);
-        }
-        catch (SqliteException ex) when (DbValue.IsForeignKeyViolation(ex))
-        {
-            throw new EntityNotFoundException(nameof(Application), version.ApplicationId);
-        }
-        catch (SqliteException ex)
-        {
-            throw Fail(ex, $"add version '{key}'");
-        }
-    }
-
-    public async Task SetActiveAsync(
-        string applicationId,
-        string version,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(applicationId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(version);
-
-        try
-        {
-            await using var connection = await _connectionFactory.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await using var transaction = (SqliteTransaction)await connection
-                .BeginTransactionAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            await using (var deactivate = connection.CreateCommand())
-            {
-                deactivate.Transaction = transaction;
-                deactivate.CommandText = """
-                    UPDATE application_versions
-                    SET is_active = 0
-                    WHERE application_id = $application_id AND is_active = 1;
-                    """;
-                deactivate.Parameters.AddWithValue("$application_id", applicationId);
-                await deactivate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var affectedRows = 0;
-            await using (var activate = connection.CreateCommand())
-            {
-                activate.Transaction = transaction;
-                activate.CommandText = """
-                    UPDATE application_versions
-                    SET is_active = 1
-                    WHERE application_id = $application_id AND version = $version;
-                    """;
-                activate.Parameters.AddWithValue("$application_id", applicationId);
-                activate.Parameters.AddWithValue("$version", version);
-                affectedRows = await activate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            if (affectedRows == 0)
-            {
-                throw new EntityNotFoundException(nameof(ApplicationVersion), $"{applicationId}@{version}");
-            }
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("Activated version {Version} of application {ApplicationId}", version, applicationId);
-        }
-        catch (SqliteException ex)
-        {
-            throw Fail(ex, $"activate version '{applicationId}@{version}'");
-        }
-    }
-
-    public async Task<bool> DeleteAsync(
-        string applicationId,
-        string version,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(applicationId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(version);
-
-        try
-        {
-            await using var connection = await _connectionFactory.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM application_versions WHERE application_id = $application_id AND version = $version;";
-            command.Parameters.AddWithValue("$application_id", applicationId);
-            command.Parameters.AddWithValue("$version", version);
-
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
-        }
-        catch (SqliteException ex)
-        {
-            throw Fail(ex, $"delete version '{applicationId}@{version}'");
+            throw Fail(exception, $"read the active version of application '{applicationId}'");
         }
     }
 
@@ -225,7 +88,7 @@ public sealed class SqliteApplicationVersionRepository : IApplicationVersionRepo
         ApplicationId = reader.GetString(0),
         Version = reader.GetString(1),
         Directory = reader.GetString(2),
-        InstalledAt = DbValue.ParseDateTimeOffset(reader.GetValue(3), "installed_at"),
+        InstalledAt = DatabaseValue.ParseDateTimeOffset(reader.GetValue(3), "installed_at"),
         IsActive = reader.GetInt64(4) == 1,
     };
 

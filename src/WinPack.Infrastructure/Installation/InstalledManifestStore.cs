@@ -4,44 +4,45 @@ using WinPack.Core.Abstractions;
 using WinPack.Core.Exceptions;
 using WinPack.Core.Models;
 using WinPack.Core.Packages;
+using WinPack.Core.Validation;
 
 namespace WinPack.Infrastructure.Installation;
 
-public sealed class InstalledManifestStore
+public sealed class InstalledManifestStore : IPackageManifestStore
 {
-    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly IWinPackPaths _paths;
+    private readonly IWinPackStoragePaths _storagePaths;
 
-    public InstalledManifestStore(IWinPackPaths paths)
+    public InstalledManifestStore(IWinPackStoragePaths storagePaths)
     {
-        _paths = paths;
+        _storagePaths = storagePaths;
     }
 
     public async Task SaveAsync(PackageManifest manifest, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(manifest);
 
-        var directory = _paths.GetApplicationMetadataDirectory(manifest.Id);
-        var path = _paths.GetApplicationMetadataFilePath(manifest.Id, manifest.Version);
-        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        var directory = _storagePaths.GetApplicationMetadataDirectory(manifest.Id);
+        var path = _storagePaths.GetApplicationMetadataFilePath(manifest.Id, manifest.Version);
+        var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
 
         Directory.CreateDirectory(directory);
 
         try
         {
-            await File.WriteAllTextAsync(tempPath, PackageManifestJson.Serialize(manifest), Utf8NoBom, cancellationToken).ConfigureAwait(false);
-            File.Move(tempPath, path, overwrite: true);
+            await File.WriteAllTextAsync(temporaryPath, PackageManifestJson.Serialize(manifest), Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
+            File.Move(temporaryPath, path, overwrite: true);
         }
         finally
         {
-            if (File.Exists(tempPath))
+            if (File.Exists(temporaryPath))
             {
                 try
                 {
-                    File.Delete(tempPath);
+                    File.Delete(temporaryPath);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                 }
             }
@@ -53,7 +54,7 @@ public sealed class InstalledManifestStore
         string version,
         CancellationToken cancellationToken = default)
     {
-        var path = _paths.GetApplicationMetadataFilePath(applicationId, version);
+        var path = _storagePaths.GetApplicationMetadataFilePath(applicationId, version);
         if (!File.Exists(path))
         {
             return null;
@@ -64,36 +65,34 @@ public sealed class InstalledManifestStore
         {
             json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new WinPackException($"The package metadata for '{applicationId}' version '{version}' could not be read.", ex);
+            throw new WinPackException($"The package metadata for '{applicationId}' version '{version}' could not be read.", exception);
         }
 
         try
         {
-            return PackageManifestJson.Deserialize(json);
+            var manifest = PackageManifestJson.Deserialize(json);
+            if (manifest is null)
+            {
+                throw new WinPackException($"The package metadata for '{applicationId}' version '{version}' is damaged.");
+            }
+
+            PackageManifestValidator.EnsureValid(manifest);
+            return manifest;
         }
-        catch (JsonException ex)
+        catch (Exception exception) when (exception is JsonException or ManifestValidationException)
         {
-            throw new WinPackException($"The package metadata for '{applicationId}' version '{version}' is damaged.", ex);
+            throw new WinPackException($"The package metadata for '{applicationId}' version '{version}' is damaged.", exception);
         }
     }
 
     public void Delete(string applicationId, string version)
     {
-        var path = _paths.GetApplicationMetadataFilePath(applicationId, version);
+        var path = _storagePaths.GetApplicationMetadataFilePath(applicationId, version);
         if (File.Exists(path))
         {
             File.Delete(path);
-        }
-    }
-
-    public void DeleteAll(string applicationId)
-    {
-        var directory = _paths.GetApplicationMetadataDirectory(applicationId);
-        if (Directory.Exists(directory))
-        {
-            Directory.Delete(directory, recursive: true);
         }
     }
 }

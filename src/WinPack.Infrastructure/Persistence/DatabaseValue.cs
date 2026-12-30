@@ -5,7 +5,7 @@ using WinPack.Core.Exceptions;
 
 namespace WinPack.Infrastructure.Persistence;
 
-internal static class DbValue
+internal static class DatabaseValue
 {
     private const int SqliteConstraintError = 19;
     private const int SqliteConstraintPrimaryKey = 1555;
@@ -23,9 +23,9 @@ internal static class DbValue
     public static DateTimeOffset ParseDateTimeOffset(object value, string columnName)
     {
         if (value is string text &&
-            DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var result))
+            DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedValue))
         {
-            return result;
+            return parsedValue;
         }
 
         throw new DatabaseException($"Column '{columnName}' does not contain a valid timestamp.");
@@ -36,10 +36,10 @@ internal static class DbValue
     {
         if (value is string text &&
             !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) &&
-            Enum.TryParse<TEnum>(text, ignoreCase: false, out var result) &&
-            Enum.IsDefined(result))
+            Enum.TryParse<TEnum>(text, ignoreCase: false, out var parsedValue) &&
+            Enum.IsDefined(parsedValue))
         {
-            return result;
+            return parsedValue;
         }
 
         throw new DatabaseException($"Column '{columnName}' contains the unknown {typeof(TEnum).Name} value '{value}'.");
@@ -56,15 +56,15 @@ internal static class DbValue
         {
             try
             {
-                var result = JsonSerializer.Deserialize<T>(text, JsonOptions);
-                if (result is not null)
+                var deserializedValue = JsonSerializer.Deserialize<T>(text, JsonOptions);
+                if (deserializedValue is not null)
                 {
-                    return result;
+                    return deserializedValue;
                 }
             }
-            catch (JsonException ex)
+            catch (JsonException exception)
             {
-                throw new DatabaseException($"Column '{columnName}' does not contain valid JSON.", ex);
+                throw new DatabaseException($"Column '{columnName}' does not contain valid JSON.", exception);
             }
         }
 

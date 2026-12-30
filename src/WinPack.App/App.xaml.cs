@@ -19,11 +19,11 @@ public partial class App : Application
         UnhandledException += OnUnhandledException;
     }
 
-    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs eventArguments)
     {
         try
         {
-            _host = AppHost.Create();
+            _host = ApplicationHost.Create();
             await _host.StartAsync();
             await _host.Services.GetRequiredService<IWinPackInitializer>().InitializeAsync();
 
@@ -31,10 +31,10 @@ public partial class App : Application
             ShowWindow(_window);
             _host.Services.GetRequiredService<ILogger<App>>().LogInformation("WinPack started");
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _host?.Services.GetService<ILogger<App>>()?.LogCritical(ex, "WinPack could not start");
-            _window = new StartupErrorWindow(ex.Message);
+            _host?.Services.GetService<ILogger<App>>()?.LogCritical(exception, "WinPack could not start");
+            _window = new StartupErrorWindow(exception.Message);
             ShowWindow(_window);
         }
     }
@@ -45,7 +45,7 @@ public partial class App : Application
         window.Activate();
     }
 
-    private void OnWindowClosed(object sender, WindowEventArgs args)
+    private void OnWindowClosed(object sender, WindowEventArgs eventArguments)
     {
         if (_host is null)
         {
@@ -59,9 +59,9 @@ public partial class App : Application
         {
             host.StopAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            host.Services.GetService<ILogger<App>>()?.LogError(ex, "Stopping the application host failed");
+            host.Services.GetService<ILogger<App>>()?.LogError(exception, "Stopping the application host failed");
         }
         finally
         {
@@ -69,8 +69,8 @@ public partial class App : Application
         }
     }
 
-    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs eventArguments)
     {
-        _host?.Services.GetService<ILogger<App>>()?.LogCritical(e.Exception, "Unhandled UI exception");
+        _host?.Services.GetService<ILogger<App>>()?.LogCritical(eventArguments.Exception, "Unhandled UI exception");
     }
 }

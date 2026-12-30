@@ -8,6 +8,14 @@ namespace WinPack.Core.Validation;
 
 public static partial class PackageManifestValidator
 {
+    public const int MaxNameLength = 128;
+
+    public const int MaxDescriptionLength = 2000;
+
+    public const int MaxVersionLength = 64;
+
+    public const int MaxArgumentsLength = 1024;
+
     public const int MaxCommands = 64;
 
     public const int MaxEnvironmentVariables = 64;
@@ -60,8 +68,8 @@ public static partial class PackageManifestValidator
 
         ValidateDisplayName(manifest.Name, errors);
         ValidateVersion(manifest.Version, errors);
-        ValidateOptionalText(manifest.Publisher, nameof(PackageManifest.Publisher), ManifestValidator.MaxNameLength, errors);
-        ValidateOptionalText(manifest.Description, nameof(PackageManifest.Description), ManifestValidator.MaxDescriptionLength, errors);
+        ValidateOptionalText(manifest.Publisher, nameof(PackageManifest.Publisher), MaxNameLength, errors);
+        ValidateOptionalText(manifest.Description, nameof(PackageManifest.Description), MaxDescriptionLength, errors);
 
         if (string.IsNullOrWhiteSpace(manifest.Architecture) || !SupportedArchitectures.Contains(manifest.Architecture))
         {
@@ -77,11 +85,11 @@ public static partial class PackageManifestValidator
         ValidateCommands(manifest, errors);
         ValidateEnvironment(manifest.EnvironmentVariables, errors);
 
-        if (manifest.LaunchArguments is not null && manifest.LaunchArguments.Length > ManifestValidator.MaxArgumentsLength)
+        if (manifest.LaunchArguments is not null && manifest.LaunchArguments.Length > MaxArgumentsLength)
         {
             errors.Add(new ManifestValidationError(
                 nameof(PackageManifest.LaunchArguments),
-                $"Launch arguments must not exceed {ManifestValidator.MaxArgumentsLength} characters."));
+                $"Launch arguments must not exceed {MaxArgumentsLength} characters."));
         }
 
         return errors;
@@ -102,11 +110,11 @@ public static partial class PackageManifestValidator
         {
             errors.Add(new ManifestValidationError(nameof(PackageManifest.Name), "The name is required."));
         }
-        else if (name.Trim().Length > ManifestValidator.MaxNameLength)
+        else if (name.Trim().Length > MaxNameLength)
         {
             errors.Add(new ManifestValidationError(
                 nameof(PackageManifest.Name),
-                $"The name must not exceed {ManifestValidator.MaxNameLength} characters."));
+                $"The name must not exceed {MaxNameLength} characters."));
         }
     }
 
@@ -116,11 +124,11 @@ public static partial class PackageManifestValidator
         {
             errors.Add(new ManifestValidationError(nameof(PackageManifest.Version), "The version is required."));
         }
-        else if (version.Length > ManifestValidator.MaxVersionLength || !SemanticVersionPattern().IsMatch(version))
+        else if (version.Length > MaxVersionLength || !SemanticVersionPattern().IsMatch(version))
         {
             errors.Add(new ManifestValidationError(
                 nameof(PackageManifest.Version),
-                $"The version must be a semantic version such as 1.2.0, no longer than {ManifestValidator.MaxVersionLength} characters."));
+                $"The version must be a semantic version such as 1.2.0, no longer than {MaxVersionLength} characters."));
         }
     }
 
@@ -237,44 +245,44 @@ public static partial class PackageManifestValidator
         }
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var pair in environment)
+        foreach (var environmentVariable in environment)
         {
-            if (!IsValidEnvironmentName(pair.Key))
+            if (!IsValidEnvironmentName(environmentVariable.Key))
             {
                 errors.Add(new ManifestValidationError(
                     field,
-                    $"The environment variable name '{pair.Key}' is invalid or reserved."));
+                    $"The environment variable name '{environmentVariable.Key}' is invalid or reserved."));
             }
-            else if (!names.Add(pair.Key))
+            else if (!names.Add(environmentVariable.Key))
             {
                 errors.Add(new ManifestValidationError(
                     field,
-                    $"The environment variable '{pair.Key}' is defined more than once."));
+                    $"The environment variable '{environmentVariable.Key}' is defined more than once."));
             }
 
-            if (pair.Value is null)
+            if (environmentVariable.Value is null)
             {
-                errors.Add(new ManifestValidationError(field, $"The environment variable '{pair.Key}' must have a value."));
+                errors.Add(new ManifestValidationError(field, $"The environment variable '{environmentVariable.Key}' must have a value."));
                 continue;
             }
 
-            if (pair.Value.Length > MaxEnvironmentValueLength)
+            if (environmentVariable.Value.Length > MaxEnvironmentValueLength)
             {
                 errors.Add(new ManifestValidationError(
                     field,
-                    $"The value of environment variable '{pair.Key}' must not exceed {MaxEnvironmentValueLength} characters."));
+                    $"The value of environment variable '{environmentVariable.Key}' must not exceed {MaxEnvironmentValueLength} characters."));
             }
-            else if (pair.Value.Any(character => character is '\0' or '\r' or '\n' or '"' or '%'))
+            else if (environmentVariable.Value.Any(character => character is '\0' or '\r' or '\n' or '"' or '%'))
             {
                 errors.Add(new ManifestValidationError(
                     field,
-                    $"The value of environment variable '{pair.Key}' must not contain quotes, percent signs or line breaks."));
+                    $"The value of environment variable '{environmentVariable.Key}' must not contain quotes, percent signs or line breaks."));
             }
-            else if (!HasOnlyKnownTokens(pair.Value))
+            else if (!HasOnlyKnownTokens(environmentVariable.Value))
             {
                 errors.Add(new ManifestValidationError(
                     field,
-                    $"The value of environment variable '{pair.Key}' uses an unknown placeholder. Use {string.Join(", ", PackageEnvironmentTokens.All)}."));
+                    $"The value of environment variable '{environmentVariable.Key}' uses an unknown placeholder. Use {string.Join(", ", PackageEnvironmentTokens.All)}."));
             }
         }
     }

@@ -6,25 +6,25 @@ namespace WinPack.Infrastructure.Services;
 
 public sealed class SandboxEnvironmentService
 {
-    private readonly IWinPackPaths _paths;
+    private readonly IWinPackStoragePaths _storagePaths;
 
-    public SandboxEnvironmentService(IWinPackPaths paths)
+    public SandboxEnvironmentService(IWinPackStoragePaths storagePaths)
     {
-        _paths = paths;
+        _storagePaths = storagePaths;
     }
 
     public string GetHomeDirectory(string applicationId) =>
-        Path.Combine(_paths.GetApplicationDataDirectory(applicationId), "home");
+        Path.Combine(_storagePaths.GetApplicationDataDirectory(applicationId), "home");
 
     public void EnsureApplicationDirectories(string applicationId)
     {
-        var dataDirectory = _paths.GetApplicationDataDirectory(applicationId);
+        var dataDirectory = _storagePaths.GetApplicationDataDirectory(applicationId);
         var homeDirectory = GetHomeDirectory(applicationId);
         Directory.CreateDirectory(dataDirectory);
         Directory.CreateDirectory(homeDirectory);
         Directory.CreateDirectory(Path.Combine(homeDirectory, "AppData", "Roaming"));
         Directory.CreateDirectory(Path.Combine(homeDirectory, "AppData", "Local"));
-        Directory.CreateDirectory(_paths.GetApplicationTempDirectory(applicationId));
+        Directory.CreateDirectory(_storagePaths.GetApplicationTemporaryDirectory(applicationId));
     }
 
     public string ExpandVariables(string applicationId, string installDirectory, string value)
@@ -33,8 +33,8 @@ public sealed class SandboxEnvironmentService
         ArgumentException.ThrowIfNullOrWhiteSpace(installDirectory);
         ArgumentNullException.ThrowIfNull(value);
 
-        var dataDirectory = _paths.GetApplicationDataDirectory(applicationId);
-        var cacheDirectory = _paths.GetApplicationCacheDirectory(applicationId);
+        var dataDirectory = _storagePaths.GetApplicationDataDirectory(applicationId);
+        var cacheDirectory = _storagePaths.GetApplicationCacheDirectory(applicationId);
         return ExpandValue(value, installDirectory, dataDirectory, cacheDirectory);
     }
 
@@ -43,9 +43,9 @@ public sealed class SandboxEnvironmentService
         string installDirectory,
         PackageManifest? manifest)
     {
-        var dataDirectory = _paths.GetApplicationDataDirectory(applicationId);
-        var cacheDirectory = _paths.GetApplicationCacheDirectory(applicationId);
-        var tempDirectory = _paths.GetApplicationTempDirectory(applicationId);
+        var dataDirectory = _storagePaths.GetApplicationDataDirectory(applicationId);
+        var cacheDirectory = _storagePaths.GetApplicationCacheDirectory(applicationId);
+        var tempDirectory = _storagePaths.GetApplicationTemporaryDirectory(applicationId);
         var homeDirectory = GetHomeDirectory(applicationId);
         var roamingDirectory = Path.Combine(homeDirectory, "AppData", "Roaming");
         var localDirectory = Path.Combine(homeDirectory, "AppData", "Local");
@@ -78,13 +78,13 @@ public sealed class SandboxEnvironmentService
             ["TMP"] = tempDirectory,
             ["TEMP"] = tempDirectory,
             ["TMPDIR"] = tempDirectory,
-        };
+        }; 
 
         if (manifest?.EnvironmentVariables is not null)
         {
-            foreach (var pair in manifest.EnvironmentVariables)
+            foreach (var environmentVariable in manifest.EnvironmentVariables)
             {
-                environment[pair.Key] = ExpandValue(pair.Value, installDirectory, dataDirectory, cacheDirectory);
+                environment[environmentVariable.Key] = ExpandValue(environmentVariable.Value, installDirectory, dataDirectory, cacheDirectory);
             }
         }
 

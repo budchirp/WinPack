@@ -110,5 +110,5 @@ public sealed class UserPathManager
         string? lParam,
         uint flags,
         uint timeout,
-        out IntPtr result);
+        out IntPtr resultPointer);
 }

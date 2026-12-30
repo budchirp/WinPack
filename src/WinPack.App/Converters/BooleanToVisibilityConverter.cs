@@ -3,19 +3,19 @@ using Microsoft.UI.Xaml.Data;
 
 namespace WinPack.App.Converters;
 
-public sealed class BoolToVisibilityConverter : IValueConverter
+public sealed class BooleanToVisibilityConverter : IValueConverter
 {
     public bool Invert { get; set; }
 
     public object Convert(object value, Type targetType, object parameter, string language)
     {
-        var flag = value is true;
+        var isVisible = value is true;
         if (Invert)
         {
-            flag = !flag;
+            isVisible = !isVisible;
         }
 
-        return flag ? Visibility.Visible : Visibility.Collapsed;
+        return isVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)

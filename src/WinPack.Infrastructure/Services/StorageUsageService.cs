@@ -15,32 +15,32 @@ public sealed class StorageUsageService : IStorageUsageService
         ReturnSpecialDirectories = false,
     };
 
-    private readonly IWinPackPaths _paths;
+    private readonly IWinPackStoragePaths _storagePaths;
     private readonly ILogger<StorageUsageService> _logger;
 
-    public StorageUsageService(IWinPackPaths paths, ILogger<StorageUsageService> logger)
+    public StorageUsageService(IWinPackStoragePaths storagePaths, ILogger<StorageUsageService> logger)
     {
-        _paths = paths;
+        _storagePaths = storagePaths;
         _logger = logger;
     }
 
     public Task<StorageReport> GetStorageReportAsync(CancellationToken cancellationToken = default)
     {
-        var appsDirectory = _paths.AppsDirectory;
-        var dataDirectory = _paths.DataDirectory;
-        var cacheDirectory = _paths.CacheDirectory;
+        var applicationsDirectory = _storagePaths.ApplicationsDirectory;
+        var dataDirectory = _storagePaths.DataDirectory;
+        var cacheDirectory = _storagePaths.CacheDirectory;
 
-        return Task.Run(() => Scan(appsDirectory, dataDirectory, cacheDirectory, cancellationToken), cancellationToken);
+        return Task.Run(() => Scan(applicationsDirectory, dataDirectory, cacheDirectory, cancellationToken), cancellationToken);
     }
 
     private StorageReport Scan(
-        string appsDirectory,
+        string applicationsDirectory,
         string dataDirectory,
         string cacheDirectory,
         CancellationToken cancellationToken)
     {
         var applicationIds = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        CollectChildDirectoryNames(appsDirectory, applicationIds);
+        CollectChildDirectoryNames(applicationsDirectory, applicationIds);
         CollectChildDirectoryNames(dataDirectory, applicationIds);
         CollectChildDirectoryNames(cacheDirectory, applicationIds);
 
@@ -51,7 +51,7 @@ public sealed class StorageUsageService : IStorageUsageService
 
             perApplication.Add(new ApplicationStorageUsage(
                 applicationId,
-                MeasureDirectory(Path.Combine(appsDirectory, applicationId), cancellationToken),
+                MeasureDirectory(Path.Combine(applicationsDirectory, applicationId), cancellationToken),
                 MeasureDirectory(Path.Combine(dataDirectory, applicationId), cancellationToken),
                 MeasureDirectory(Path.Combine(cacheDirectory, applicationId), cancellationToken)));
         }
@@ -63,13 +63,13 @@ public sealed class StorageUsageService : IStorageUsageService
         });
 
         var report = new StorageReport(
-            MeasureDirectory(appsDirectory, cancellationToken),
+            MeasureDirectory(applicationsDirectory, cancellationToken),
             MeasureDirectory(dataDirectory, cancellationToken),
             MeasureDirectory(cacheDirectory, cancellationToken),
             perApplication);
 
         _logger.LogDebug(
-            "Measured WinPack storage: {TotalBytes} bytes total ({ApplicationsBytes} apps, {UserDataBytes} data, {CacheBytes} cache)",
+            "Measured WinPack storage: {TotalBytes} bytes total ({ApplicationsBytes} applications, {UserDataBytes} user data, {CacheBytes} cache)",
             report.TotalBytes,
             report.ApplicationsBytes,
             report.UserDataBytes,
@@ -92,9 +92,9 @@ public sealed class StorageUsageService : IStorageUsageService
                 names.Add(Path.GetFileName(child));
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "Could not enumerate subdirectories of {Directory}", directory);
+            _logger.LogWarning(exception, "Could not enumerate subdirectories of {Directory}", directory);
         }
     }
 
@@ -121,17 +121,17 @@ public sealed class StorageUsageService : IStorageUsageService
                 {
                     totalBytes += new FileInfo(filePath).Length;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    _logger.LogDebug(ex, "Skipped file {FilePath} while measuring storage", filePath);
+                    _logger.LogDebug(exception, "Skipped file {FilePath} while measuring storage", filePath);
                 }
             }
 
             return totalBytes;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "Could not measure directory {Directory}", directory);
+            _logger.LogWarning(exception, "Could not measure directory {Directory}", directory);
             return 0;
         }
     }

@@ -16,7 +16,7 @@
         </Grid.RowDefinitions>
 
         <TitleBar
-            x:Name="AppTitleBar"
+            x:Name="ApplicationTitleBar"
             Title="WinPack"
             BackRequested="OnBackRequested"
             IsBackButtonVisible="False"
@@ -28,7 +28,7 @@
         </TitleBar>
 
         <NavigationView
-            x:Name="NavView"
+            x:Name="NavigationViewControl"
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
@@ -42,7 +42,7 @@
                         <FontIcon Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Installed Apps" Tag="InstalledApps">
+                <NavigationViewItem Content="Installed Apps" Tag="InstalledApplications">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE71D;" />
                     </NavigationViewItem.Icon>

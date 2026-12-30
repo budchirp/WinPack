@@ -1,10 +1,10 @@
 namespace WinPack.Core.Abstractions;
 
-public interface IWinPackPaths
+public interface IWinPackStoragePaths
 {
     string RootDirectory { get; }
 
-    string AppsDirectory { get; }
+    string ApplicationsDirectory { get; }
 
     string DataDirectory { get; }
 
@@ -14,7 +14,7 @@ public interface IWinPackPaths
 
     string StagingDirectory { get; }
 
-    string BinDirectory { get; }
+    string CommandShimDirectory { get; }
 
     string LogsDirectory { get; }
 
@@ -26,13 +26,15 @@ public interface IWinPackPaths
 
     string GetApplicationVersionsDirectory(string applicationId);
 
+    string GetApplicationCurrentDirectory(string applicationId);
+
     string GetVersionDirectory(string applicationId, string version);
 
     string GetApplicationDataDirectory(string applicationId);
 
     string GetApplicationCacheDirectory(string applicationId);
 
-    string GetApplicationTempDirectory(string applicationId);
+    string GetApplicationTemporaryDirectory(string applicationId);
 
     string GetCommandShimPath(string commandName);
 
